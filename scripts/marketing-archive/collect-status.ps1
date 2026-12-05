@@ -15,7 +15,7 @@ $previousEnd = $currentStart.AddDays(-1)
 $previousStart = $previousEnd.AddDays(1 - $Days)
 $aiPattern = '^(openai|chatgpt|perplexity|claude|gemini|copilot|poe|([a-z0-9-]+\.)*(chatgpt\.com|chat\.openai\.com|perplexity\.ai|claude\.ai|gemini\.google\.com|copilot\.microsoft\.com|poe\.com)) / .*$'
 $events = @('phone_click','phone_prompt_open','phone_dial','directions_click','goo_net_click','used_car_consultation_click','used_car_consultation_view','used_car_stock_view','new_car_consultation_click','new_car_consultation_view','indeed_apply_click','recruit_form_submit_success','llm_referral_visit')
-$result = @{ observedAt = [DateTime]::UtcNow.ToString('o'); ga4 = @{}; searchConsole = @{}; issues = @(); clarity = @{ status = 'Not requested: preserve export quota; use timestamped saved snapshots.' } }
+$result = @{ observedAt = [DateTime]::UtcNow.ToString('o'); ga4 = @{}; searchConsole = @{}; issues = @(); clarity = @{ status = 'Not requested: preserve export quota; use timestamped saved snapshots.' }; googleSearchAi = @{ status = 'Not collected via Search Analytics API. Check the dedicated Search Console report; do not infer it from direct traffic or count it in addition to Web search.'; url = 'https://search.google.com/search-console/performance/search-analytics/ai?resource_id=sc-domain%3Ayamamoto-mycar.com' } }
 $gaUrl = "https://analyticsdata.googleapis.com/v1beta/properties/$($config.ga4PropertyId):runReport"
 $scSite = if ($config.searchConsoleSiteUrl) { $config.searchConsoleSiteUrl } else { 'sc-domain:yamamoto-mycar.com' }
 $scUrl = 'https://searchconsole.googleapis.com/webmasters/v3/sites/' + [uri]::EscapeDataString($scSite) + '/searchAnalytics/query'
@@ -27,6 +27,7 @@ foreach ($window in $windows) {
     @{ name = 'summary'; dimensions = @(); metrics = @('activeUsers','totalUsers','sessions','screenPageViews','engagedSessions','eventCount') },
     @{ name = 'pages'; dimensions = @('pagePath'); metrics = @('screenPageViews','activeUsers','sessions','engagedSessions','userEngagementDuration') },
     @{ name = 'landings'; dimensions = @('landingPage','sessionSourceMedium'); metrics = @('sessions','activeUsers','screenPageViews') },
+    @{ name = 'sourceCountries'; dimensions = @('country','sessionSourceMedium'); metrics = @('sessions','engagedSessions','screenPageViews') },
     @{ name = 'actions'; dimensions = @('eventName','pagePath','sessionSourceMedium'); metrics = @('eventCount','totalUsers','sessions'); filter = @{ filter = @{ fieldName = 'eventName'; inListFilter = @{ values = $events } } } },
     @{ name = 'ai'; dimensions = @('date','sessionSourceMedium','landingPage'); metrics = @('sessions','activeUsers','screenPageViews'); filter = @{ filter = @{ fieldName = 'sessionSourceMedium'; stringFilter = @{ matchType = 'FULL_REGEXP'; value = $aiPattern; caseSensitive = $false } } } },
     @{ name = 'purchase'; dimensions = @('eventName','newVsReturning','sessionSourceMedium','pagePath'); metrics = @('eventCount','totalUsers','sessions'); filter = @{ filter = @{ fieldName = 'eventName'; inListFilter = @{ values = @('goo_net_click','used_car_consultation_click','used_car_consultation_view','new_car_consultation_click','new_car_consultation_view') } } } }

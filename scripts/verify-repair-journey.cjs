@@ -57,9 +57,14 @@ async function checkMap(page, link) {
           assert.equal(article.datePublished, '2026-11-09');
           assert.equal(await page.locator('link[rel="canonical"]').getAttribute('href'), origin + route);
           const body = await page.locator('.article__body').textContent();
+          assert(body.includes('電話で2〜3社に聞いてみる'));
+          assert(body.includes('動かない車：'));
           assert(body.includes('無理に運転して持ち込まないでください'));
           assert(body.includes('無料での引取を保証するものではありません'));
           assert(body.includes('自治体に登録された引取業者'));
+          assert(body.includes('使用済自動車引取証明書を受け取りましょう'));
+          assert.equal(article.dateModified.replaceAll('-', '.'), (await page.locator('.article__date').textContent()).replace('最終更新 ', ''));
+          assert.equal(await page.locator('.article__body a[href^="https://www.kankyo.metro.tokyo.lg.jp/"]').count(), 1);
           assert.equal(await page.locator('.article__body a[href^="https://www.jarc.or.jp/"]').count(), 3);
           assert.equal(await page.locator('.article__body a[href^="https://www.kokusen.go.jp/"]').count(), 1);
         }
