@@ -45,8 +45,8 @@ function Read-PublicText([string]$url) {
 
 function Normalize-Html([string]$html, [string]$url) {
     $normalized = [regex]::Replace($html.TrimStart([char]0xFEFF), '\r\n', [string][char]10)
-    if ($url -eq "$origin/") {
-        # Netlify Pretty URLs rewrites root index.html links to equivalent root links.
+    if ($url -in @("$origin/", "$origin/recruit")) {
+        # Netlify Pretty URLs rewrites root-level index.html links to equivalent root links.
         $normalized = $normalized -creplace 'href="index\.html(#[^"]*)?"', 'href="/$1"'
         $normalized = $normalized -creplace "href='(/(?:#[^']*)?)'", 'href="$1"'
     }

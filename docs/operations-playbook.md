@@ -38,11 +38,11 @@ git pull origin main
 本番反映を確認した後、前回の通知以降に変更した記事・サービスページを通知する。公開サイトに置く所有確認用のキーは公開情報（管理者用認証情報ではない）。次のコマンドでは、前回通知したコミットのハッシュを指定する。
 
 ```powershell
-./scripts/submit-indexnow.ps1 -SinceCommit f2ef6f3 -DryRun
-./scripts/submit-indexnow.ps1 -SinceCommit f2ef6f3
+./scripts/submit-indexnow.ps1 -SinceCommit 08a4340 -DryRun
+./scripts/submit-indexnow.ps1 -SinceCommit 08a4340
 ```
 
-例のハッシュは2026-12-22の初回通知（11件、HTTP 202）の本番コミット。以降は最後に通知したコミットを用いる。スクリプトは変更されたHTMLのうちサイトマップにある正規URLのみを抽出し、本番の本文・サイトマップ・所有確認用ファイルが一致した場合に限って送信する。HTTP 200は受領、202はキー確認待ち。インデックス登録やAI推薦の保証ではない。通知済みURLを毎日繰り返し送らない。削除URLやHTML以外の変更は別途判断する。履歴は非公開の作業レポートに残す。追加の有料サービスや常時実行する処理は不要。
+例のハッシュは2026-12-22の最新通知（15件、HTTP 200）の本番コミット。以降は最後に通知したコミットを用いる。スクリプトは変更されたHTMLのうちサイトマップにある正規URLのみを抽出し、本番の本文・サイトマップ・所有確認用ファイルが一致した場合に限って送信する。HTTP 200は受領、202はキー確認待ち。インデックス登録やAI推薦の保証ではない。通知済みURLを毎日繰り返し送らない。削除URLやHTML以外の変更は別途判断する。履歴は非公開の作業レポートに残す。追加の有料サービスや常時実行する処理は不要。
 
 独自ドメイン移行後は、Search Consoleに `yamamoto-mycar.com` のドメインプロパティを追加し、
 `https://yamamoto-mycar.com/sitemap.xml` を送信する。GA4とClarityは同じ測定IDを継続利用する。
