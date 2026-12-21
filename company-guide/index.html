@@ -22,17 +22,25 @@
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
-    "@type": "AutoRepair",
+    "@type": ["AutoRepair", "AutoDealer"],
+    "@id": "https://yamamoto-mycar.com/#business",
     "name": "山本マイカーセンター株式会社",
     "url": "https://yamamoto-mycar.com/",
+    "sameAs": [
+      "https://www.jaric.jp/map/find2factory.php?f_id=1228",
+      "https://www.goo-net.com/usedcar_shop/1010169/detail.html",
+      "https://www.google.com/maps?cid=15481136873365404493"
+    ],
+    "hasMap": "https://www.google.com/maps?cid=15481136873365404493",
     "telephone": "084-976-1000",
     "foundingDate": "1964",
     "address": {
       "@type": "PostalAddress",
       "postalCode": "720-1144",
       "addressRegion": "広島県",
-      "addressLocality": "福山市駅家町坊寺",
-      "streetAddress": "174-2"
+      "addressLocality": "福山市",
+      "streetAddress": "駅家町坊寺174-2",
+      "addressCountry": "JP"
     },
     "areaServed": "福山市および周辺地域",
     "openingHours": "Mo-Sa 08:30-17:30",
@@ -40,7 +48,8 @@
       {"@type": "Offer", "itemOffered": {"@type": "Service", "name": "車検・整備"}},
       {"@type": "Offer", "itemOffered": {"@type": "Service", "name": "板金塗装・保険修理"}},
       {"@type": "Offer", "itemOffered": {"@type": "Service", "name": "国内全メーカー新車販売"}},
-      {"@type": "Offer", "itemOffered": {"@type": "Service", "name": "中古車販売・グーネット掲載在庫相談"}},
+      {"@type": "Offer", "itemOffered": {"@type": "Service", "name": "中古車販売・希望条件からの中古車探し"}},
+      {"@type": "Offer", "itemOffered": {"@type": "Service", "name": "古い車・事故車の処分費用と買取相談"}},
       {"@type": "Offer", "itemOffered": {"@type": "Service", "name": "ロードサービス"}}
     ]
   }
@@ -105,20 +114,22 @@
       <p><a class="decision-guide__detail-link" href="https://www.google.com/maps/search/?api=1&amp;query=%E5%B1%B1%E6%9C%AC%E3%83%9E%E3%82%A4%E3%82%AB%E3%83%BC%E3%82%BB%E3%83%B3%E3%82%BF%E3%83%BC%20%E5%BA%83%E5%B3%B6%E7%9C%8C%E7%A6%8F%E5%B1%B1%E5%B8%82%E9%A7%85%E5%AE%B6%E7%94%BA%E5%9D%8A%E5%AF%BA174-2" target="_blank" rel="noopener" data-directions-link>店舗の地図・行き方を見る</a></p>
       <h2>相談できること</h2>
       <ul>
-        <li>車検・点検・整備</li>
-        <li>板金塗装・キズやへこみの修理</li>
-        <li>事故修理・保険修理の相談</li>
-        <li>国内全メーカー新車販売</li>
-        <li>中古車販売・グーネット掲載在庫の相談</li>
+        <li><a href="../shaken/">車検・点検・整備</a></li>
+        <li><a href="../bankin-toso/">板金塗装・キズやへこみの修理</a>（板金修理や中古部品を活用した費用の相談）</li>
+        <li><a href="../insurance-repair/">事故修理・保険修理の相談</a></li>
+        <li><a href="../new-cars/">国内全メーカー新車販売</a></li>
+        <li><a href="../used-cars/">中古車販売・希望条件からの中古車探し</a>（掲載在庫以外からも相談可能）</li>
+        <li><a href="../column/old-car-disposal-cost/">古い車・事故車の処分費用と買取相談</a></li>
         <li>バッテリー上がりやパンクなどのロードサービス相談</li>
       </ul>
 
       <h2>山本マイカーセンターの特徴</h2>
-      <p>自動車検査員が在籍し、車検の最終検査から保安基準適合証の発行まで社内で対応できます。板金塗装、保険修理、日常整備、中古車の仕入れと販売まで、車の状態を実際に確認するスタッフへ直接相談できる会社です。</p>
+      <p>中国運輸局指定の民間車検場を備え、自動車検査員が在籍しています。車検の最終検査から保安基準適合証の発行まで社内で対応できます。板金塗装、保険修理、日常整備、中古車の仕入れと販売まで、車の状態を実際に確認するスタッフへ直接相談できる会社です。</p>
+      <p>当社の工場情報は<a href="https://www.jaric.jp/map/find2factory.php?f_id=1228">JA共済自動車指定工場協力会（JARIC）の工場検索</a>、販売店情報は<a href="https://www.goo-net.com/usedcar_shop/1010169/detail.html">グーネットの販売店紹介</a>でもご確認いただけます。店舗情報は<a href="https://www.google.com/maps?cid=15481136873365404493">Googleマップ</a>にも掲載されています。来店日時については当店へ直接お問い合わせください。</p>
 
       <h2>車の購入相談</h2>
       <p>スズキの看板を掲げていますが、新車は国内全メーカー相談できます。中古車はグーネット掲載在庫を確認でき、掲載外の車探しも相談可能です。</p>
-      <p><a class="recruit-cta" href="../used-cars/">中古車在庫・新車購入相談を見る</a></p>
+      <p><a class="recruit-cta" href="../used-cars/">中古車在庫・購入相談を見る</a></p>
 
       <h2>採用情報</h2>
       <p>オートサービスエンジニア、自動車整備士、板金塗装工を募集しています。未経験者も相談可能で、資格取得支援があります。</p>
