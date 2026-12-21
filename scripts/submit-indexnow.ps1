@@ -43,8 +43,14 @@ function Read-PublicText([string]$url) {
     return [Text.Encoding]::UTF8.GetString($response.RawContentStream.ToArray())
 }
 
-function Normalize-Html([string]$html) {
-    return [regex]::Replace($html.TrimStart([char]0xFEFF), '\r\n', [string][char]10)
+function Normalize-Html([string]$html, [string]$url) {
+    $normalized = [regex]::Replace($html.TrimStart([char]0xFEFF), '\r\n', [string][char]10)
+    if ($url -eq "$origin/") {
+        # Netlify Pretty URLs rewrites root index.html links to equivalent root links.
+        $normalized = $normalized -creplace 'href="index\.html(#[^"]*)?"', 'href="/$1"'
+        $normalized = $normalized -creplace "href='(/(?:#[^']*)?)'", 'href="$1"'
+    }
+    return $normalized
 }
 
 if ((Read-PublicText $keyUrl).Trim() -ne $key) { throw 'IndexNow key not yet published.' }
@@ -52,7 +58,7 @@ if ((Read-PublicText $keyUrl).Trim() -ne $key) { throw 'IndexNow key not yet pub
 $liveUrls = @($liveSitemap.urlset.url | ForEach-Object { [string]$_.loc })
 foreach ($page in $selected) {
     if ($liveUrls -notcontains $page.Url) { throw "URL absent from live sitemap: $($page.Url)" }
-    if ((Normalize-Html (Read-PublicText $page.Url)) -cne (Normalize-Html $page.Html)) {
+    if ((Normalize-Html (Read-PublicText $page.Url) $page.Url) -cne (Normalize-Html $page.Html $page.Url)) {
         throw "Published page does not yet match local HTML: $($page.Url)"
     }
 }
