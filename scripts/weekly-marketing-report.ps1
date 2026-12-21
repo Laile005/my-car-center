@@ -564,6 +564,7 @@ $searchConsoleQueries = $null
 $searchConsolePages = $null
 $searchConsolePurchaseQueries = $null
 $searchConsoleSitemaps = $null
+$searchConsoleGenerativeAi = @{}
 $clarityResults = @{}
 
 $outputPath = if ($Output) { [IO.Path]::GetFullPath((Join-Path $root $Output)) } else { Join-Path $root ('reports\marketing\weekly-report-{0}.md' -f (Get-Date -Format 'yyyy-MM-dd')) }
@@ -718,7 +719,7 @@ try {
   }
   $searchConsoleEndDate = $SearchConsoleEndDate
   $searchConsoleStartDate = $SearchConsoleStartDate
-  $searchConsoleDateRange = @{ startDate = $searchConsoleStartDate; endDate = $searchConsoleEndDate; type = 'web' }
+  $searchConsoleDateRange = @{ startDate = $searchConsoleStartDate; endDate = $searchConsoleEndDate; type = 'web'; dataState = 'final' }
 
   $searchConsoleSummary = Invoke-JsonApi -Uri "$searchConsoleBase/searchAnalytics/query" -Method 'Post' -Headers $searchConsoleHeaders -Body $searchConsoleDateRange
   $searchConsoleQueries = Invoke-JsonApi -Uri "$searchConsoleBase/searchAnalytics/query" -Method 'Post' -Headers $searchConsoleHeaders -Body ($searchConsoleDateRange + @{
@@ -746,6 +747,41 @@ try {
 }
 catch {
   $issues.Add(("Search Console used-car query/page pairs: {0}" -f $_.Exception.Message))
+}
+
+foreach ($searchType in @('web', 'webMultimodal')) {
+  $searchConsoleGenerativeAi[$searchType] = @{}
+  foreach ($reportSpec in @(
+    @{ Name = 'summary'; Dimensions = @(); Limit = 1 },
+    @{ Name = 'pages'; Dimensions = @('page'); Limit = $SearchConsoleRowLimit },
+    @{ Name = 'countries'; Dimensions = @('country'); Limit = 250 },
+    @{ Name = 'devices'; Dimensions = @('device'); Limit = 3 }
+  )) {
+    $body = @{
+      startDate = $searchConsoleStartDate
+      endDate = $searchConsoleEndDate
+      type = $searchType
+      scope = 'generativeAi'
+      dataState = 'final'
+      dimensions = $reportSpec.Dimensions
+      rowLimit = $reportSpec.Limit
+    }
+    $result = @{ status = 'not_requested'; request = $body; response = $null; error = $null }
+    $searchConsoleGenerativeAi[$searchType][$reportSpec.Name] = $result
+    if (-not ($searchConsoleHeaders -and $searchConsoleDateRange)) {
+      $result.error = 'Search Console authentication or date range unavailable.'
+      continue
+    }
+    try {
+      $result.response = Invoke-JsonApi -Uri "$searchConsoleBase/searchAnalytics/query" -Method 'Post' -Headers $searchConsoleHeaders -Body $body
+      $result.status = if ($result.response.rows) { 'ok' } else { 'empty' }
+    }
+    catch {
+      $result.status = 'error'
+      $result.error = $_.Exception.Message
+      $issues.Add(("Search Console generative AI ({0}/{1}): {2}" -f $searchType, $reportSpec.Name, $result.error))
+    }
+  }
 }
 
 try {
@@ -785,6 +821,7 @@ catch {
     pages = $searchConsolePages
     purchaseQueries = $searchConsolePurchaseQueries
     sitemaps = $searchConsoleSitemaps
+    generativeAi = $searchConsoleGenerativeAi
   }
   clarity = $clarityResults
 } | ConvertTo-Json -Depth 30 | Set-Content -Encoding UTF8 -LiteralPath (Join-Path $rawDir 'report-data.json')
@@ -944,6 +981,40 @@ Write-Section -Lines $lines -Title 'New-car actions: new and returning visits' -
 $lines.Add('new_car_consultation_click is phone-link intent; new_car_flow_click is opening the on-page purchase flow; new_car_guide_click is reading the delivery guide; new_car_service_click is opening the new-car service from an article. These events are separate actions, not a session-level sequential funnel or completed inquiries. Do not add generic CTA/phone events to them as extra people. New-car collection starts with the October 4, 2026 follow-up release; earlier values are unobserved, not zero.')
 $lines.Add('')
 Write-Section -Lines $lines -Title 'Search Console overview' -Body (Build-MarkdownTable -Headers @('Metric', 'Value') -Rows $searchConsoleSummaryRows)
+$lines.Add('## Search Console generative AI (Search)')
+$lines.Add('')
+$lines.Add('AI Overviews and AI Mode performance is included in overall Search Console performance for the corresponding search type, not additional traffic. Text-based AI performance (web) is a subset of the existing overall overview; multimodal AI performance (webMultimodal) belongs to a separate search type, not to that web overview.')
+$lines.Add('Same finalized date range as the overview (PT); historical AI data starts May 18, 2026. Query detail and average position are not available for this scope. Discover and non-Search AI products are excluded.')
+$lines.Add('Totals are property-level; page rows use page-level aggregation and may not sum to the total. Top 10 pages by reported clicks are shown; all returned rows and request statuses are retained in raw JSON.')
+$lines.Add('')
+foreach ($searchType in @('web', 'webMultimodal')) {
+  $typeLabel = if ($searchType -eq 'web') { 'Web text-based' } else { 'Web multimodal' }
+  $lines.Add("### $typeLabel ($searchType)")
+  $lines.Add('')
+  foreach ($section in @(
+    @{ Name = 'summary'; Label = 'Total'; Key = 'Scope'; Limit = 1 },
+    @{ Name = 'pages'; Label = 'Top pages'; Key = 'Page'; Limit = 10 },
+    @{ Name = 'countries'; Label = 'Countries'; Key = 'Country'; Limit = 250 },
+    @{ Name = 'devices'; Label = 'Devices'; Key = 'Device'; Limit = 3 }
+  )) {
+    $lines.Add(('#### {0}' -f $section.Label))
+    $lines.Add('')
+    $result = $searchConsoleGenerativeAi[$searchType][$section.Name]
+    switch ($result.status) {
+      'ok' {
+        $rows = @($result.response.rows | Select-Object -First $section.Limit | ForEach-Object {
+          $key = if ($section.Name -eq 'summary') { 'Generative AI' } else { $_.keys[0] }
+          ,@($key, $_.clicks, $_.impressions, ('{0:P2}' -f $_.ctr))
+        })
+        $lines.Add((Build-MarkdownTable -Headers @($section.Key, 'Clicks', 'Impressions', 'CTR') -Rows $rows))
+      }
+      'empty' { $lines.Add('Request succeeded; no rows returned (not a retrieval failure).') }
+      'error' { $lines.Add('Retrieval failed; metrics unavailable, not zero. See Notes.') }
+      default { $lines.Add('Not requested; authentication or date range unavailable. See Notes.') }
+    }
+    $lines.Add('')
+  }
+}
 Write-Section -Lines $lines -Title 'Search Console top queries' -Body (Build-MarkdownTable -Headers @('Query', 'Clicks', 'Impressions', 'CTR', 'Average position') -Rows $searchConsoleQueryRows)
 Write-Section -Lines $lines -Title 'Search Console high-impression queries' -Body (Build-MarkdownTable -Headers @('Query', 'Clicks', 'Impressions', 'CTR', 'Average position') -Rows $searchConsoleOpportunityRows)
 Write-Section -Lines $lines -Title 'Search Console top pages' -Body (Build-MarkdownTable -Headers @('Page', 'Clicks', 'Impressions', 'CTR', 'Average position') -Rows $searchConsolePageRows)
