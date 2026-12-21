@@ -45,7 +45,7 @@
 | 指標 | 取得・判断 |
 | --- | --- |
 | S: 検索 | Search Consoleで既存の各サービス/記事、意図に対応する検索語×ページ、表示・クリック・CTR・平均順位・登録状況。直近確定28日と前28日、日本・地域語を補助に比較。指名・非指名、事故受付・指定工場を分け、無関係な検索語は除く。非表示語は不明。 |
-| A: AI発見 | Google検索生成AI専用集計（取得できる場合）、Bing AI Performance、GA4の識別可能AI参照元、`llm_referral_visit`。通常検索とGoogle生成AIデータは重複し得るため加算しない。各AIの店名、公式引用ページ、外部根拠、営業時間等の正誤を固定質問で記録。 |
+| A: AI発見 | Google検索生成AI専用API集計（2026-12-22取得確認）、Bing AI Performance、GA4の識別可能AI参照元、`llm_referral_visit`。Google生成AIデータは通常Web検索の内数のため加算しない。各AIの店名、公式引用ページ、外部根拠、営業時間等の正誤を固定質問で記録。 |
 | T/M: 相談・来店意向 | `phone_dial`、`phone_prompt_open`、`directions_click` をページ・参照元別に。GBPの電話・経路・サイトクリックは別枠。実来店・受注は既存の任意集計のみ、電話操作と合算しない。 |
 | C/V: 購入 | `used_car_consultation_view/click`、`used_car_stock_view`、`goo_net_click`、`new_car_consultation_view/click`、`new_car_flow_click`、`new_car_guide_click`、`new_car_service_click`。案内表示・在庫閲覧・外部遷移・電話操作を分ける。 |
 | J: 採用 | 採用ページ検索・閲覧、`indeed_apply_click`、`recruit_form_submit_start/success/error`。Indeed遷移を応募、送信成功を採用成立と呼ばない。 |

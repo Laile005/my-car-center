@@ -29,7 +29,7 @@ function runClarityRecovery() {
 
 function archiveStatus() {
   var p = PropertiesService.getScriptProperties();
-  var keys = ['ARCHIVE_FOLDER_ID', 'LAST_SUCCESS_GA4', 'LAST_SUCCESS_GSC', 'LAST_SUCCESS_CLARITY', 'LAST_SUCCESS_CRAWLERS', 'LAST_SUCCESS_CHANGES', 'BACKFILL_CURSOR', 'LAST_RUN_STATUS', 'CLARITY_RETRY_AT'];
+  var keys = ['ARCHIVE_FOLDER_ID', 'LAST_SUCCESS_GA4', 'LAST_SUCCESS_GSC', 'LAST_SUCCESS_GSC_AI', 'LAST_SUCCESS_CLARITY', 'LAST_SUCCESS_CRAWLERS', 'LAST_SUCCESS_CHANGES', 'BACKFILL_CURSOR', 'GSC_AI_BACKFILL_STATE', 'LAST_RUN_STATUS', 'CLARITY_RETRY_AT'];
   var result = { triggers: archiveTriggerStatus_() };
   keys.forEach(function(k) { result[k] = p.getProperty(k); });
   console.log(JSON.stringify(result));
@@ -40,7 +40,7 @@ function archiveTriggerStatus_() {
   return ScriptApp.getProjectTriggers().filter(function(t) { return ['runDailyArchive', 'runRecoveryArchive'].indexOf(t.getHandlerFunction()) >= 0; }).map(function(t) { return { handler: t.getHandlerFunction(), event: String(t.getEventType()) }; });
 }
 
-function archiveConfig_() {
+function archiveConfig_(readOnly) {
   var p = PropertiesService.getScriptProperties();
   var names = ['GA4_PROPERTY_ID', 'GOOGLE_SERVICE_ACCOUNT_JSON', 'CLARITY_TOKEN', 'CRAWLER_TOKEN'];
   var missing = names.filter(function(k) { return !p.getProperty(k); });
@@ -53,7 +53,7 @@ function archiveConfig_() {
   c.BACKFILL_END = p.getProperty('BACKFILL_END');
   if (!c.BACKFILL_END) {
     c.BACKFILL_END = archiveShift_(archiveDate_(new Date(), ARCHIVE_ZONE), -3);
-    p.setProperty('BACKFILL_END', c.BACKFILL_END);
+    if (!readOnly) p.setProperty('BACKFILL_END', c.BACKFILL_END);
   }
   c.GOOGLE_SERVICE_ACCOUNT = JSON.parse(c.GOOGLE_SERVICE_ACCOUNT_JSON);
   if (c.GOOGLE_SERVICE_ACCOUNT.type !== 'service_account') throw new Error('Expected existing read-only service-account credentials');
@@ -81,6 +81,7 @@ function archiveReadme_() {
     'GA4の日別ユーザー数を足しても月間のユニーク人数にはなりません。CTR・平均順位等はそのまま平均しないでください。\n' +
     'Clarityは直近24時間の移動窓。遅延・欠測時は72時間の補助記録も保存します。暦日ではなく取得時刻と対象時間で比較し、重なった窓を合算しないでください。APIは1000行上限・ページ送り不可のため完全な全件とは限りません。録画・ヒートマップの動画等は保存しません。\n' +
     'Search Consoleのクエリーは匿名化等で全件取得できるわけではありません。API行上限・ページ送り状態もJSONに保存します。\n' +
+    'gsc_aiはWeb検索全体の内数です。通常のgscに加算しないでください。AI専用の日別・ページ別は確定値のみで、検索語・平均順位はありません。欠損はゼロとみなしません。\n' +
     'クローラー記録は自己申告User-Agentによる日別・エージェント別・ページ別の取得有無。人の訪問・引用回数・学習採用とは別です。\n' +
     '電話・地図クリックは実来店・受注ではありません。Googleビジネスプロフィール、BingのAI専用レポートは未取得です。\n' +
     'サイト変更の証拠としてGitHubのコミット、または公開ページ・共通ファイルのハッシュと更新情報を保存します。GitHub側で取得制限がある場合は後者を使います。相関だけで受注増の原因とは断定しません。\n' +
@@ -102,7 +103,8 @@ function runArchive_(recovery) {
       { name: 'GSC', run: function() { archiveGsc_(context, archiveShift_(day, -12), archiveShift_(day, -3)); } },
       { name: 'CLARITY', run: function() { archiveClarity_(context); } },
       { name: 'CRAWLERS', run: function() { archiveCrawlers_(context); } },
-      { name: 'CHANGES', run: function() { archiveChanges_(context); } }
+      { name: 'CHANGES', run: function() { archiveChanges_(context); } },
+      { name: 'GSC_AI', run: function() { archiveGscAi_(context, archiveShift_(day, -12), archiveShift_(day, -3)); } }
     ];
     jobs.forEach(function(job) {
       if (recovery && (p.getProperty('LAST_SUCCESS_' + job.name) || '').slice(0, 10) === day) return;
@@ -155,6 +157,47 @@ function backfillArchiveHistory() {
   } finally { lock.releaseLock(); }
 }
 
+function backfillGenerativeAiHistory() {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(1000)) throw new Error('Another archive is running');
+  try {
+    var p = PropertiesService.getScriptProperties();
+    var now = new Date();
+    var day = archiveDate_(now, ARCHIVE_ZONE);
+    var key = 'GSC_AI_BACKFILL_STATE';
+    var state = JSON.parse(p.getProperty(key) || 'null');
+    if (!state) {
+      state = { cursor: '2026-07-01', end: archiveShift_(day, -3) };
+      p.setProperty(key, JSON.stringify(state));
+    }
+    if (state.cursor > state.end) return { status: 'complete', cursor: state.cursor, end: state.end, captures: [] };
+    var config = archiveConfig_(true);
+    if (!config.ARCHIVE_FOLDER_ID) throw new Error('Existing archive folder is required');
+    var root = archiveRoot_(config);
+    var runId = now.toISOString().replace(/[:.]/g, '-') + '_ai_backfill_' + Utilities.getUuid().slice(0, 8);
+    var context = { root: root, config: config, runId: runId, startedAt: now.toISOString(), day: day, results: [], failures: [] };
+    var start = state.cursor;
+    try {
+      for (var i = 0; i < 6 && state.cursor <= state.end && Date.now() - now.getTime() < 210000; i++) {
+        var end = archiveShift_(state.cursor, 27);
+        if (end > state.end) end = state.end;
+        context.runId = runId + '_' + state.cursor;
+        if (!archiveGscAi_(context, state.cursor, end)) throw new Error('AI history pagination capped; cursor retained');
+        state.cursor = archiveShift_(end, 1);
+        p.setProperty(key, JSON.stringify(state));
+      }
+    } catch (error) {
+      context.failures.push({ source: 'GSC_AI', error: archiveSafeError_(error), at: new Date().toISOString() });
+    }
+    context.runId = runId;
+    var result = { status: context.failures.length ? 'partial-failure' : state.cursor > state.end ? 'complete' : 'pending', cursor: state.cursor, end: state.end, captures: context.results, failures: context.failures };
+    archiveSave_(context, 'run', 'gsc_ai_backfill', { start: start, end: state.end }, result);
+    console.log(JSON.stringify(result));
+    if (context.failures.length) throw new Error('AI history incomplete; resume backfillGenerativeAiHistory. ' + context.failures[0].error);
+    return result;
+  } finally { lock.releaseLock(); }
+}
+
 function archiveGa_(context, start, end) {
   var token = archiveGoogleToken_(context.config);
   var url = 'https://analyticsdata.googleapis.com/v1beta/properties/' + encodeURIComponent(context.config.GA4_PROPERTY_ID) + ':runReport';
@@ -193,22 +236,45 @@ function archivePagedGa_(url, token, body) {
 }
 
 function archiveGsc_(context, start, end) {
+  archiveGscSeries_(context, start, end, 'overall');
+}
+
+function archiveGscAi_(context, start, end) {
+  if (end < '2026-05-18') return true;
+  return archiveGscSeries_(context, start < '2026-05-18' ? '2026-05-18' : start, end, 'generativeAi');
+}
+
+function archiveGscSeries_(context, start, end, scope) {
   var token = archiveGoogleToken_(context.config);
   var url = 'https://searchconsole.googleapis.com/webmasters/v3/sites/' + encodeURIComponent(context.config.GSC_PROPERTY) + '/searchAnalytics/query';
-  var definitions = [{ name: 'daily', dimensions: ['date'] }, { name: 'pages', dimensions: ['date', 'page'] }, { name: 'queries', dimensions: ['date', 'query'] }, { name: 'query_pages', dimensions: ['date', 'query', 'page'] }];
+  var ai = scope === 'generativeAi';
+  var source = ai ? 'gsc_ai' : 'gsc';
+  var metrics = ['clicks', 'impressions', 'ctr'];
+  var definitions = [{ name: 'daily', dimensions: ['date'] }, { name: 'pages', dimensions: ['date', 'page'] }];
+  if (!ai) {
+    definitions.push({ name: 'queries', dimensions: ['date', 'query'] }, { name: 'query_pages', dimensions: ['date', 'query', 'page'] });
+    metrics.push('position');
+  }
+  var allComplete = true;
   definitions.forEach(function(d) {
     var rows = [];
     var complete = false;
     var pages = [];
     for (var offset = 0; offset < 50000; offset += 25000) {
-      var page = archiveJson_(url, { token: token, body: { startDate: start, endDate: end, dimensions: d.dimensions, type: 'web', dataState: 'final', rowLimit: 25000, startRow: offset } });
+      var body = { startDate: start, endDate: end, dimensions: d.dimensions, type: 'web', dataState: 'final', rowLimit: 25000, startRow: offset };
+      if (ai) body.scope = scope;
+      var page = archiveJson_(url, { token: token, body: body });
       pages.push(page);
       rows = rows.concat(page.rows || []);
       if ((page.rows || []).length < 25000) { complete = true; break; }
     }
-    archiveSave_(context, 'gsc', d.name, { start: start, end: end, timezone: 'America/Los_Angeles', state: 'final', property: context.config.GSC_PROPERTY }, { rows: rows, responses: pages, paginationComplete: complete, limitations: 'Top rows only; anonymized queries and internal API limits can omit data even after pagination. Missing days are not proof of zero traffic.' });
-    archiveUpsertCsv_(context.root, 'gsc_' + d.name + '.csv', d.dimensions.concat(['clicks', 'impressions', 'ctr', 'position']), rows.map(function(row) { return row.keys.concat([row.clicks, row.impressions, row.ctr, row.position]); }), d.dimensions.length, start, end, complete);
+    var range = { start: start, end: end, timezone: 'America/Los_Angeles', state: 'final', property: context.config.GSC_PROPERTY, type: 'web', scope: scope };
+    var limitations = ai ? 'Subset of overall web; do not add to overall. Query and position unavailable. Top rows only; internal API limits can omit data even after pagination. Missing days are not proof of zero traffic.' : 'Top rows only; anonymized queries and internal API limits can omit data even after pagination. Missing days are not proof of zero traffic.';
+    archiveSave_(context, source, d.name, range, { rows: rows, responses: pages, paginationComplete: complete, limitations: limitations });
+    archiveUpsertCsv_(context.root, source + '_' + d.name + '.csv', d.dimensions.concat(metrics), rows.map(function(row) { return row.keys.concat(metrics.map(function(metric) { return row[metric]; })); }), d.dimensions.length, start, end, complete);
+    if (!complete) allComplete = false;
   });
+  return allComplete;
 }
 
 function archiveClarity_(context) {
