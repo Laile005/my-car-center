@@ -1885,6 +1885,9 @@ img {
   line-height: 1.55;
 }
 
+.road-service-title-unit{white-space:nowrap;}
+.road-service-number{margin-top:.5rem;}
+
 /* Search-entry answer band: question -> answer -> reason -> contact. */
 .decision-guide{
   padding-top: clamp(2.6rem, 5vw, 4rem);
@@ -2276,6 +2279,15 @@ img {
 
   .service-detail-hero__summary{
     display: none;
+  }
+
+  .page-road-service .service-detail-hero__summary{
+    display: block;
+  }
+
+  .page-road-service .service-detail-hero__summary dl > div{
+    grid-template-columns: 7.5rem minmax(0, 1fr);
+    gap: .5rem;
   }
 }
 
@@ -3194,6 +3206,12 @@ img {
   background: #fff;
   color: #334155;
   font-size: .82rem;
+}
+
+.repair-consult-strip__note{
+  margin: .7rem 0 0;
+  font-size: .9rem;
+  line-height: 1.75;
 }
 
 .repair-support__layout{

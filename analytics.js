@@ -29,6 +29,9 @@
     if (path.indexOf('/used-cars/') === 0) return 'used_cars';
     if (path.indexOf('/bankin-toso/') === 0) return 'bankin_toso';
     if (path.indexOf('/insurance-repair/') === 0) return 'insurance_repair';
+    if (path.indexOf('/road-service/') === 0) return 'road_service';
+    if (path.indexOf('/repair-maintenance/') === 0) return 'repair_maintenance';
+    if (path.indexOf('/business/') === 0) return 'business';
     if (path.indexOf('/shaken/') === 0) return 'shaken';
     if (path.indexOf('/maintenance/') === 0) return 'maintenance';
     if (path.indexOf('/new-cars/') === 0) return 'new_cars';

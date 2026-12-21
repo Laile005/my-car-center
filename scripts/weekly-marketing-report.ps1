@@ -18,6 +18,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
+. (Join-Path $PSScriptRoot 'search-intent-summary.ps1')
 
 function Get-DefaultSecrets {
   $secretPath = Join-Path $env:USERPROFILE 'Codex\.codex-secrets\marketing-report-secrets.json'
@@ -880,7 +881,7 @@ if ($searchConsolePages.rows) {
 $localQueryRows = @()
 if ($searchConsoleQueries.rows) {
   $localQueryRows = @($searchConsoleQueries.rows | Where-Object {
-    $_.keys[0] -match '福山|駅家|広島'
+    $_.keys[0] -match '福山|駅家|府中|尾道|三原|笠岡|井原|岡山|広島'
   } | Sort-Object impressions -Descending | Select-Object -First 15 | ForEach-Object {
     ,@($_.keys[0], $_.clicks, $_.impressions, ('{0:P2}' -f $_.ctr), ('{0:N1}' -f $_.position))
   })
@@ -889,7 +890,7 @@ if ($searchConsoleQueries.rows) {
 $servicePageRows = @()
 if ($searchConsolePages.rows) {
   $servicePageRows = @($searchConsolePages.rows | Where-Object {
-    $_.keys[0] -match 'https://yamamoto-mycar\.com/(used-cars|new-cars|bankin-toso|insurance-repair|shaken|business)/?($|\?)'
+    $_.keys[0] -match 'https://yamamoto-mycar\.com/(used-cars|new-cars|bankin-toso|insurance-repair|repair-maintenance|shaken|maintenance|road-service|business|company-guide|recruit|column/old-car-disposal-cost)/?($|\?)'
   } | Sort-Object impressions -Descending | ForEach-Object {
     ,@($_.keys[0], $_.clicks, $_.impressions, ('{0:P2}' -f $_.ctr), ('{0:N1}' -f $_.position))
   })
@@ -952,7 +953,10 @@ $lines.Add('')
 Write-Section -Lines $lines -Title 'Queries mentioning the service area' -Body (Build-MarkdownTable -Headers @('Query', 'Clicks', 'Impressions', 'CTR', 'Average position') -Rows $localQueryRows)
 $lines.Add('This is a query sample, not all local searches; people often omit the place name.')
 $lines.Add('')
-Write-Section -Lines $lines -Title 'Commercial service pages in web search' -Body (Build-MarkdownTable -Headers @('Page', 'Clicks', 'Impressions', 'CTR', 'Average position') -Rows $servicePageRows)
+Write-Section -Lines $lines -Title 'Search intents across sales, service and recruitment' -Body (Build-MarkdownTable -Headers @('Intent', 'Matching reported queries', 'Clicks', 'Impressions', 'CTR', 'Weighted position') -Rows @(Get-SearchIntentRows -Rows @($searchConsoleQueries.rows)))
+$lines.Add('Intent groups overlap; do not sum group rows. A dash means no returned matching query, not zero search demand. Query data omits anonymized searches. Site-operator queries are excluded. These are search observations, not AI recommendation or inquiry counts.')
+$lines.Add('')
+Write-Section -Lines $lines -Title 'Service, disposal and recruitment pages in web search' -Body (Build-MarkdownTable -Headers @('Page', 'Clicks', 'Impressions', 'CTR', 'Average position') -Rows $servicePageRows)
 Write-Section -Lines $lines -Title 'Search Console sitemaps' -Body (Build-MarkdownTable -Headers @('Sitemap', 'Type', 'Pending', 'Submitted', 'Downloaded', 'Errors', 'Warnings') -Rows $searchConsoleSitemapRows)
 
 foreach ($entry in @('clarity-channel', 'clarity-url', 'clarity-device')) {

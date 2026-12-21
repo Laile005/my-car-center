@@ -10,7 +10,7 @@ const profiles = [
   'https://www.goo-net.com/usedcar_shop/1010169/detail.html',
   'https://www.google.com/maps?cid=15481136873365404493'
 ];
-const pages = ['', 'company-guide/', 'bankin-toso/', 'insurance-repair/', 'used-cars/', 'new-cars/', 'repair-maintenance/', 'business/'];
+const pages = ['', 'company-guide/', 'bankin-toso/', 'insurance-repair/', 'used-cars/', 'new-cars/', 'repair-maintenance/', 'business/', 'road-service/'];
 
 function read(route) {
   const html = fs.readFileSync(path.join(root, route, 'index.html'), 'utf8');
@@ -51,4 +51,4 @@ assert(ja.html.includes('href="' + profiles[0] + '"'));
 assert.equal(ja.schemas[0].publisher['@id'], businessId);
 assert.equal(ja.schemas[0].author['@id'], businessId);
 
-console.log('Business identity verified on eight service and company pages, with visible external references and article identity.');
+console.log(`Business identity verified on ${pages.length} service and company pages, with visible external references and article identity.`);

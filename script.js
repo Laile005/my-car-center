@@ -25,7 +25,7 @@ function initPageIdentity() {
   const knownPages = [
     'repair-maintenance', 'bankin-toso', 'shaken', 'maintenance', 'new-cars',
     'used-cars', 'business', 'column', 'recruit-column', 'company-guide',
-    'partner-repair-preview', 'analytics-optout'
+    'partner-repair-preview', 'analytics-optout', 'road-service'
   ];
   const first = knownPages.find((name) => parts.includes(name))
     || (location.pathname.endsWith('/recruit') || location.pathname.endsWith('/recruit.html') ? 'recruit' : 'home');
@@ -126,6 +126,7 @@ function initSharedFooter() {
         ['新車', '/new-cars/'],
         ['中古車', '/used-cars/'],
         ['整備・修理', '/repair-maintenance/'],
+        ['レッカー・ロードサービス', '/road-service/'],
         ['お役立ち情報', '/column/']
       ]
     },
@@ -433,6 +434,7 @@ function initDesktopPhonePrompt() {
 
   const number = '084-976-1000';
   const plainNumber = '0849761000';
+  const roadService = document.body.classList.contains('page-road-service');
   const modal = document.createElement('div');
   modal.className = 'phone-modal';
   modal.setAttribute('role', 'dialog');
@@ -444,8 +446,8 @@ function initDesktopPhonePrompt() {
       <p class="phone-modal__eyebrow">お電話でご相談ください</p>
       <h2 id="phone-modal-title">山本マイカーセンター株式会社</h2>
       <p class="phone-modal__number"><a href="tel:${plainNumber}">${number}</a></p>
-      <p class="phone-modal__hours">営業時間 8:30-17:30 / 日曜・祝日定休</p>
-      <p class="phone-modal__note">中古車探し、板金塗装、車検・整備の相談を承ります。PCからご覧の場合は、お手元の電話で上の番号へおかけください。</p>
+      <p class="phone-modal__hours">${roadService ? 'レッカー 24時間 / ロードサービス 9:00～18:00（休業日を除く）' : '営業時間 8:30～17:30'}<br>休業日: 日曜・祝日・第2・第4土曜・年末年始（12/30～1/3）</p>
+      <p class="phone-modal__note">${roadService ? '出動の可否や費用はお電話でご確認ください。' : '中古車探し、板金塗装、車検・整備の相談を承ります。'}PCからご覧の場合は、お手元の電話で上の番号へおかけください。</p>
       <div class="phone-modal__actions">
         <button class="phone-modal__dismiss" type="button">閉じる</button>
       </div>
