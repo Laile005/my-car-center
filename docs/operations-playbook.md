@@ -33,6 +33,17 @@ git pull origin main
 - 電話ボタンがスマホでは電話、PCでは番号表示になる
 - Search Consoleでサイトマップが読める
 
+### Bing等への更新通知（IndexNow）
+
+本番反映を確認した後、前回の通知以降に変更した記事・サービスページを通知する。公開サイトに置く所有確認用のキーは公開情報（管理者用認証情報ではない）。次のコマンドでは、前回通知したコミットのハッシュを指定する。
+
+```powershell
+./scripts/submit-indexnow.ps1 -SinceCommit 4913a22 -DryRun
+./scripts/submit-indexnow.ps1 -SinceCommit 4913a22
+```
+
+例のハッシュは初回以降、最後に通知したコミットを用いる。スクリプトは変更されたHTMLのうちサイトマップにある正規URLのみを抽出し、本番の本文・サイトマップ・所有確認用ファイルが一致した場合に限って送信する。HTTP 200は受領、202はキー確認待ち。インデックス登録やAI推薦の保証ではない。通知済みURLを毎日繰り返し送らない。削除URLやHTML以外の変更は別途判断する。履歴は非公開の作業レポートに残す。追加の有料サービスや常時実行する処理は不要。
+
 独自ドメイン移行後は、Search Consoleに `yamamoto-mycar.com` のドメインプロパティを追加し、
 `https://yamamoto-mycar.com/sitemap.xml` を送信する。GA4とClarityは同じ測定IDを継続利用する。
 
