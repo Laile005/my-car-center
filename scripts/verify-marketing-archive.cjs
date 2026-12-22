@@ -38,7 +38,7 @@ const failures = new Set();
 let busy = false;
 let googlePageSize = null;
 let aiMode = 'normal';
-const properties = { getProperty: key => props.get(key) || null, setProperty: (key, value) => { props.set(key, String(value)); return properties; }, deleteProperty: key => props.delete(key) };
+const properties = { getProperty: key => props.get(key) || null, getProperties: () => Object.fromEntries(props), setProperties: values => { Object.entries(values).forEach(([key, value]) => props.set(key, String(value))); return properties; }, setProperty: (key, value) => { props.set(key, String(value)); return properties; }, deleteProperty: key => props.delete(key) };
 const context = vm.createContext({
   console: { log() {} },
   Date, JSON, Math,
@@ -332,6 +332,11 @@ context.refreshDashboardSnapshots();
 const savedManifest = JSON.parse(props.get(context.DASHBOARD_SNAPSHOT_KEY_));
 assert.equal(typeof savedManifest.file, 'string');
 assert.match(hotCache.get(context.dashboardCacheKey_(savedManifest.generation)), /^gz:/, 'The hot snapshot is compressed');
+assert(savedManifest.propertyChunks > 0, 'Persist compressed viewing data outside the expiring cache');
+const packedKeys = Array.from(props.keys()).filter(key => key.startsWith(context.DASHBOARD_PACKED_PREFIX_));
+assert.equal(packedKeys.length, savedManifest.propertyChunks);
+assert(packedKeys.every(key => props.get(key).length <= 8000));
+assert.equal(props.get('CLARITY_TOKEN'), 'clarity-secret', 'Unrelated private properties must not be modified');
 const originalLoadInputs = context.dashboardLoadInputs_;
 context.dashboardLoadInputs_ = () => { throw new Error('Ready-made snapshots must not aggregate raw files'); };
 assert.equal(context.getDashboardData(28).range.days, 28);
@@ -339,6 +344,13 @@ assert.deepEqual(Object.keys(context.getDashboardBundle().periods).sort(), ['28'
 assert.equal(context.getDashboardBundle().periods[28].observations, undefined, 'Period-independent data is stored only once');
 assert.equal(directSnapshotReads, 0, 'Warm snapshot should not read Drive');
 hotCache.clear();
+assert.equal(context.getDashboardData(7).range.days, 7);
+assert.equal(directSnapshotReads, 0, 'An expired cache still reads only the persisted packed snapshot');
+const readTiming = {};
+assert.equal(context.dashboardReadBundle_(readTiming).periods[28].range.days, 28);
+assert.equal(readTiming.source, 'properties');
+assert.equal(context.dashboardPackedWrite_(properties, { generation: 'oversize' }, 'gz:' + 'a'.repeat(120000)), 0, 'Do not overflow the private property store');
+props.delete(packedKeys[0]);
 assert.equal(context.getDashboardData(7).range.days, 7);
 assert.equal(directSnapshotReads, 1, 'Cold snapshot should access only one Drive file');
 assert.equal(context.getDashboardData(90).range.days, 90);
@@ -349,7 +361,12 @@ context.dashboardLoadInputs_ = originalLoadInputs;
 const nextSave = context.saveAiObservation({ ...sample, prompt: '別の確認用質問' });
 assert.equal(nextSave.ok, true);
 assert.notEqual(JSON.parse(props.get(context.DASHBOARD_SNAPSHOT_KEY_)).generation, savedManifest.generation, 'Manual data changes refresh all snapshot pointers');
+assert(packedKeys.every(key => !props.has(key)), 'Only the previous dashboard snapshot keys are removed');
+assert.equal(props.get('CLARITY_TOKEN'), 'clarity-secret');
 assert.equal(context.getDashboardData(28).observations.length, 2);
+props.delete(context.DASHBOARD_SNAPSHOT_KEY_);
+assert.equal(context.getDashboardBundle().periods[28].range.days, 28, 'A missing snapshot is rebuilt and published once');
+assert(props.has(context.DASHBOARD_SNAPSHOT_KEY_));
 const reportContext = { root: dashboardRoot, day: '2026-12-15' };
 context.archiveDashboardReports_(reportContext);
 const savedReports = dashboardRoot.folders.find(folder => folder.name === 'reports');

@@ -4,6 +4,9 @@ var DASHBOARD_BING_ = 'bing_ai_snapshots.csv';
 var DASHBOARD_BING_HEADERS_ = ['start', 'end', 'citations', 'avgDailyCitedPages', 'note'];
 var DASHBOARD_PERIODS_ = [7, 28, 90];
 var DASHBOARD_SNAPSHOT_KEY_ = 'DASHBOARD_SNAPSHOT_MANIFEST_V3';
+var DASHBOARD_PACKED_PREFIX_ = 'DASHBOARD_PACKED_V3_';
+var DASHBOARD_PACKED_CHUNK_ = 8000;
+var DASHBOARD_PACKED_LIMIT_ = 120000;
 var DASHBOARD_SAMPLE_LIMIT_ = 1000;
 var DASHBOARD_HIGH_INTENT_ = ['phone_dial', 'directions_click', 'goo_net_click', 'used_car_consultation_click', 'new_car_consultation_click', 'indeed_apply_click', 'recruit_form_submit_success'];
 var DASHBOARD_ACTION_START_ = { directions_click: '2026-11-09', used_car_consultation_click: '2026-10-04', new_car_consultation_click: '2026-10-04' };
@@ -20,23 +23,36 @@ var DASHBOARD_GROUPS_ = [
 
 function doGet() {
   // The existing project has other privileged public functions; MYSELF is mandatory.
+  var started = Date.now(), timing = {};
   var template = HtmlService.createTemplateFromFile('Dashboard');
-  template.initialData = dashboardInlineJson_(dashboardReadBundle_());
-  return template.evaluate().setTitle('山本マイカー | 集客ダッシュボード');
+  var initialData = dashboardInlineJson_(dashboardReadBundle_(timing));
+  template.initialData = initialData;
+  var page = template.evaluate().setTitle('山本マイカー | 集客ダッシュボード');
+  console.log(JSON.stringify({ operation: 'dashboard-view', source: timing.source || 'missing', readMs: timing.readMs || 0, totalMs: Date.now() - started, jsonChars: initialData.length }));
+  return page;
 }
 
 function getDashboardData(days, periodEnd) {
   if (typeof days === 'string' && /^(7|28|90)$/.test(days)) days = Number(days);
   if (DASHBOARD_PERIODS_.indexOf(days) < 0 && !(periodEnd && [29, 30, 31].indexOf(days) >= 0)) throw new Error('期間は7・28・90日から選択してください。');
   if (!periodEnd) {
-    var saved = dashboardReadSnapshot_(days);
-    if (saved) return saved;
+    var bundle = getDashboardBundle();
+    return Object.assign({}, bundle.shared, bundle.periods[days]);
   }
   return dashboardBuildData_(days, periodEnd, dashboardLoadInputs_());
 }
 
 function getDashboardBundle() {
-  return dashboardReadBundle_() || dashboardPackBundle_(dashboardLoadInputs_());
+  var saved = dashboardReadBundle_();
+  if (saved) return saved;
+  // A missing snapshot is repaired once, not recomputed at every page view.
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(1000)) throw new Error('集計中です。少し待ってから再読み込みしてください。');
+  try {
+    saved = dashboardReadBundle_();
+    if (saved) return saved;
+    return dashboardRefreshSnapshots_(dashboardRoot_(), dashboardLoadInputs_(), true).bundle;
+  } finally { lock.releaseLock(); }
 }
 
 function getDashboardBrief(days) {
@@ -52,39 +68,101 @@ function dashboardInlineJson_(data) {
 
 function dashboardCacheKey_(generation) { return 'dashboard-v3:' + generation; }
 
-function dashboardCachePut_(key, content) {
+function dashboardPackContent_(content) {
   try {
-    var packed = content;
-    if (typeof Utilities.gzip === 'function') packed = 'gz:' + Utilities.base64Encode(Utilities.gzip(Utilities.newBlob(content, 'application/json')).getBytes());
-    CacheService.getScriptCache().put(key, packed, 21600);
+    if (typeof Utilities.gzip === 'function') return 'gz:' + Utilities.base64Encode(Utilities.gzip(Utilities.newBlob(content, 'application/json')).getBytes());
+  } catch (error) { /* Retain the uncompressed Drive copy. */ }
+  return content;
+}
+
+function dashboardUnpackContent_(packed) {
+  try {
+    if (packed && packed.indexOf('gz:') === 0) return Utilities.ungzip(Utilities.newBlob(Utilities.base64Decode(packed.slice(3)), 'application/gzip')).getDataAsString('UTF-8');
+    return packed;
+  } catch (error) { return null; }
+}
+
+function dashboardCachePut_(key, content, packed) {
+  try {
+    CacheService.getScriptCache().put(key, packed || dashboardPackContent_(content), 21600);
   }
   catch (error) { /* The persistent snapshot remains available on a cache miss or size limit. */ }
 }
 
 function dashboardCacheGet_(key) {
   try {
-    var packed = CacheService.getScriptCache().get(key);
-    if (packed && packed.indexOf('gz:') === 0) return Utilities.ungzip(Utilities.newBlob(Utilities.base64Decode(packed.slice(3)), 'application/gzip')).getDataAsString('UTF-8');
-    return packed;
+    return dashboardUnpackContent_(CacheService.getScriptCache().get(key));
   } catch (error) { return null; }
 }
 
-function dashboardReadBundle_() {
+function dashboardPackedKey_(generation, index) { return DASHBOARD_PACKED_PREFIX_ + generation + '_' + index; }
+
+function dashboardPackedRead_(properties, manifest) {
+  var count = manifest.propertyChunks;
+  if (!Number.isInteger(count) || count < 1 || count > Math.ceil(DASHBOARD_PACKED_LIMIT_ / DASHBOARD_PACKED_CHUNK_)) return null;
+  var chunks = [];
+  for (var i = 0; i < count; i++) {
+    var chunk = properties[dashboardPackedKey_(manifest.generation, i)];
+    if (typeof chunk !== 'string' || !chunk || chunk.length > DASHBOARD_PACKED_CHUNK_) return null;
+    chunks.push(chunk);
+  }
+  return dashboardUnpackContent_(chunks.join(''));
+}
+
+function dashboardPackedWrite_(props, manifest, packed) {
+  // The property store is shared with credentials. Cap size and retain Drive as the durable fallback.
+  if (packed.indexOf('gz:') !== 0 || packed.length > DASHBOARD_PACKED_LIMIT_) return 0;
   try {
-    var manifest = JSON.parse(PropertiesService.getScriptProperties().getProperty(DASHBOARD_SNAPSHOT_KEY_) || 'null');
-    if (!manifest || !manifest.generation || !manifest.file) return null;
-    var cacheKey = dashboardCacheKey_(manifest.generation);
-    var content = dashboardCacheGet_(cacheKey);
-    if (!content) {
-      content = archiveDriveFile_({ id: manifest.file }).getBlob().getDataAsString('UTF-8');
-      dashboardCachePut_(cacheKey, content);
-    }
+    var existing = props.getProperties(), values = {}, count = Math.ceil(packed.length / DASHBOARD_PACKED_CHUNK_);
+    if (Utilities.newBlob(JSON.stringify(existing)).getBytes().length + packed.length + count * 150 > 400000) return 0;
+    for (var i = 0; i < count; i++) values[dashboardPackedKey_(manifest.generation, i)] = packed.slice(i * DASHBOARD_PACKED_CHUNK_, (i + 1) * DASHBOARD_PACKED_CHUNK_);
+    props.setProperties(values, false);
+    return count;
+  } catch (error) { return 0; }
+}
+
+function dashboardPackedPrune_(props, manifest) {
+  try {
+    var keep = manifest.propertyChunks ? DASHBOARD_PACKED_PREFIX_ + manifest.generation + '_' : '';
+    Object.keys(props.getProperties()).forEach(function(key) {
+      if (key.indexOf(DASHBOARD_PACKED_PREFIX_) === 0 && (!keep || key.indexOf(keep) !== 0)) props.deleteProperty(key);
+    });
+  } catch (error) { /* Old copies are bounded by the next successful refresh and size guard. */ }
+}
+
+function dashboardParseBundle_(content, manifest) {
+  try {
+    if (!content) return null;
     var snapshot = JSON.parse(content);
     var bundle = snapshot.bundle;
     if (snapshot.generation !== manifest.generation || !bundle || !bundle.shared || !bundle.periods || !DASHBOARD_PERIODS_.every(function(days) {
       var data = bundle.periods[days];
       return data && data.range && data.range.days === days && isFinite(Date.parse(data.generatedAt));
     })) return null;
+    return bundle;
+  } catch (error) { return null; }
+}
+
+function dashboardReadBundle_(timing) {
+  var started = Date.now();
+  try {
+    var props = PropertiesService.getScriptProperties().getProperties();
+    var manifest = JSON.parse(props[DASHBOARD_SNAPSHOT_KEY_] || 'null');
+    if (!manifest || !manifest.generation || !manifest.file) return null;
+    var cacheKey = dashboardCacheKey_(manifest.generation), source = 'properties';
+    var bundle = dashboardParseBundle_(dashboardPackedRead_(props, manifest), manifest);
+    if (!bundle) {
+      source = 'cache';
+      bundle = dashboardParseBundle_(dashboardCacheGet_(cacheKey), manifest);
+    }
+    if (!bundle) {
+      source = 'drive';
+      var content = archiveDriveFile_({ id: manifest.file }).getBlob().getDataAsString('UTF-8');
+      bundle = dashboardParseBundle_(content, manifest);
+      if (bundle) dashboardCachePut_(cacheKey, content);
+    }
+    if (!bundle) return null;
+    if (timing) timing.source = source;
     DASHBOARD_PERIODS_.forEach(function(days) {
       var data = bundle.periods[days];
       if (Date.now() - Date.parse(data.generatedAt) > 36 * 3600000) {
@@ -95,11 +173,7 @@ function dashboardReadBundle_() {
     });
     return bundle;
   } catch (error) { return null; }
-}
-
-function dashboardReadSnapshot_(days) {
-  var bundle = dashboardReadBundle_();
-  return bundle ? Object.assign({}, bundle.shared, bundle.periods[days]) : null;
+  finally { if (timing) timing.readMs = Date.now() - started; }
 }
 
 function dashboardPackBundle_(input) {
@@ -116,18 +190,24 @@ function dashboardPackBundle_(input) {
   return bundle;
 }
 
-function dashboardRefreshSnapshots_(root, input) {
+function dashboardRefreshSnapshots_(root, input, includeBundle) {
   // Read the underlying datasets once and publish all three completed periods together.
   if (!input.archiveAvailable || (!input.ga.available && !input.web.available)) throw new Error('Dashboard archive is not available');
   var start = Date.now();
   var folder = archiveFolder_(root, 'dashboard-latest');
   var generation = Utilities.getUuid();
-  var content = JSON.stringify({ generation: generation, bundle: dashboardPackBundle_(input) });
+  var bundle = dashboardPackBundle_(input);
+  var content = JSON.stringify({ generation: generation, bundle: bundle });
   var file = archiveReplace_(folder, 'rolling-bundle.json', content);
   var manifest = { generation: generation, generatedAt: input.now.toISOString(), file: file.getId() };
-  dashboardCachePut_(dashboardCacheKey_(generation), content);
-  PropertiesService.getScriptProperties().setProperty(DASHBOARD_SNAPSHOT_KEY_, JSON.stringify(manifest));
-  return { periods: DASHBOARD_PERIODS_.slice(), elapsedMs: Date.now() - start };
+  var props = PropertiesService.getScriptProperties(), packed = dashboardPackContent_(content);
+  manifest.propertyChunks = dashboardPackedWrite_(props, manifest, packed);
+  dashboardCachePut_(dashboardCacheKey_(generation), content, packed);
+  props.setProperty(DASHBOARD_SNAPSHOT_KEY_, JSON.stringify(manifest));
+  dashboardPackedPrune_(props, manifest);
+  var result = { periods: DASHBOARD_PERIODS_.slice(), elapsedMs: Date.now() - start, packedChars: packed.length, fastSnapshot: manifest.propertyChunks > 0 };
+  if (includeBundle) result.bundle = bundle;
+  return result;
 }
 
 function refreshDashboardSnapshots() {
