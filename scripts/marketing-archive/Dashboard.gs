@@ -2,6 +2,8 @@
 var DASHBOARD_OBSERVATIONS_ = 'ai_observations.json';
 var DASHBOARD_BING_ = 'bing_ai_snapshots.csv';
 var DASHBOARD_BING_HEADERS_ = ['start', 'end', 'citations', 'avgDailyCitedPages', 'note'];
+var DASHBOARD_PERIODS_ = [7, 28, 90];
+var DASHBOARD_SNAPSHOT_KEY_ = 'DASHBOARD_SNAPSHOT_MANIFEST_V1';
 var DASHBOARD_SAMPLE_LIMIT_ = 1000;
 var DASHBOARD_HIGH_INTENT_ = ['phone_dial', 'directions_click', 'goo_net_click', 'used_car_consultation_click', 'new_car_consultation_click', 'indeed_apply_click', 'recruit_form_submit_success'];
 var DASHBOARD_ACTION_START_ = { directions_click: '2026-11-09', used_car_consultation_click: '2026-10-04', new_car_consultation_click: '2026-10-04' };
@@ -18,34 +20,121 @@ var DASHBOARD_GROUPS_ = [
 
 function doGet() {
   // The existing project has other privileged public functions; MYSELF is mandatory.
-  return HtmlService.createHtmlOutputFromFile('Dashboard').setTitle('山本マイカー | 集客ダッシュボード');
+  var template = HtmlService.createTemplateFromFile('Dashboard');
+  template.initialData = dashboardInlineJson_(dashboardReadSnapshot_(28));
+  return template.evaluate().setTitle('山本マイカー | 集客ダッシュボード');
 }
 
 function getDashboardData(days, periodEnd) {
   if (typeof days === 'string' && /^(7|28|90)$/.test(days)) days = Number(days);
-  if ([7, 28, 90].indexOf(days) < 0 && !(periodEnd && [29, 30, 31].indexOf(days) >= 0)) throw new Error('期間は7・28・90日から選択してください。');
+  if (DASHBOARD_PERIODS_.indexOf(days) < 0 && !(periodEnd && [29, 30, 31].indexOf(days) >= 0)) throw new Error('期間は7・28・90日から選択してください。');
+  if (!periodEnd) {
+    var saved = dashboardReadSnapshot_(days);
+    if (saved) return saved;
+  }
+  return dashboardBuildData_(days, periodEnd, dashboardLoadInputs_());
+}
+
+function dashboardInlineJson_(data) {
+  return JSON.stringify(data || null).replace(/[<>&\u2028\u2029]/g, function(ch) {
+    return '\\u' + ('0000' + ch.charCodeAt(0).toString(16)).slice(-4);
+  });
+}
+
+function dashboardCacheKey_(generation, days) { return 'dashboard-v1:' + generation + ':' + days; }
+
+function dashboardCachePut_(key, content) {
+  try { CacheService.getScriptCache().put(key, content, 21600); }
+  catch (error) { /* The persistent snapshot remains available on a cache miss or size limit. */ }
+}
+
+function dashboardReadSnapshot_(days) {
+  try {
+    var manifest = JSON.parse(PropertiesService.getScriptProperties().getProperty(DASHBOARD_SNAPSHOT_KEY_) || 'null');
+    if (!manifest || !manifest.generation || !manifest.files || !manifest.files[days]) return null;
+    var cacheKey = dashboardCacheKey_(manifest.generation, days);
+    var content = null;
+    try { content = CacheService.getScriptCache().get(cacheKey); } catch (error) { /* Use Drive. */ }
+    if (!content) {
+      content = archiveDriveFile_({ id: manifest.files[days] }).getBlob().getDataAsString('UTF-8');
+      dashboardCachePut_(cacheKey, content);
+    }
+    var snapshot = JSON.parse(content);
+    var data = snapshot.data;
+    if (snapshot.generation !== manifest.generation || !data || !data.range || data.range.days !== days || !isFinite(Date.parse(data.generatedAt))) return null;
+    if (Date.now() - Date.parse(data.generatedAt) > 36 * 3600000) {
+      data.findings.unshift({ title: 'レポート更新の遅延', detail: '前回生成済みのレポートを表示しています。最新データの取得状況は未確認です。', severity: 'attention' });
+      data.sourceStatus.forEach(function(source) { if (source.status === 'ok') source.status = 'partial'; });
+    }
+    return data;
+  } catch (error) { return null; }
+}
+
+function dashboardRefreshSnapshots_(root, input) {
+  // Read the underlying datasets once and publish all three completed periods together.
+  if (!input.archiveAvailable || (!input.ga.available && !input.web.available)) throw new Error('Dashboard archive is not available');
+  var start = Date.now();
+  var folder = archiveFolder_(root, 'dashboard-latest');
+  var generation = Utilities.getUuid();
+  var manifest = { generation: generation, generatedAt: input.now.toISOString(), files: {} };
+  DASHBOARD_PERIODS_.forEach(function(days) {
+    var content = JSON.stringify({ generation: generation, data: dashboardBuildData_(days, null, input) });
+    var file = archiveReplace_(folder, 'rolling-' + days + '.json', content);
+    manifest.files[days] = file.getId();
+    dashboardCachePut_(dashboardCacheKey_(generation, days), content);
+  });
+  PropertiesService.getScriptProperties().setProperty(DASHBOARD_SNAPSHOT_KEY_, JSON.stringify(manifest));
+  return { periods: DASHBOARD_PERIODS_.slice(), elapsedMs: Date.now() - start };
+}
+
+function refreshDashboardSnapshots() {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(1000)) throw new Error('Another archive is running');
+  try {
+    var started = Date.now();
+    var root = dashboardRoot_();
+    if (!root) throw new Error('Archive folder is unavailable');
+    var result = dashboardRefreshSnapshots_(root, dashboardLoadInputs_());
+    result.totalElapsedMs = Date.now() - started;
+    console.log(JSON.stringify(result));
+    return result;
+  } finally { lock.releaseLock(); }
+}
+
+function dashboardLoadInputs_() {
   var now = new Date();
   var today = archiveDate_(now, ARCHIVE_ZONE);
+  var exports = null;
+  try { exports = dashboardExports_(); } catch (error) { /* Missing or inaccessible archive. */ }
+  return {
+    now: now, today: today, archiveAvailable: !!exports,
+    ga: dashboardCsv_(exports, 'ga4_daily.csv', ['date'], ['sessions', 'screenPageViews']),
+    web: dashboardCsv_(exports, 'gsc_daily.csv', ['date'], ['clicks', 'impressions']),
+    ai: dashboardCsv_(exports, 'gsc_ai_daily.csv', ['date'], ['clicks', 'impressions']),
+    acquisition: dashboardCsv_(exports, 'ga4_acquisition.csv', ['date', 'sessionSourceMedium', 'landingPage'], ['sessions', 'screenPageViews']),
+    actions: dashboardCsv_(exports, 'ga4_actions.csv', ['date', 'eventName', 'pagePath'], ['eventCount']),
+    attributed: dashboardCsv_(exports, 'ga4_action_sources.csv', ['date', 'eventName', 'sessionSourceMedium', 'pagePath'], ['eventCount']),
+    coverage: dashboardCsv_(exports, 'ga4_action_sources_coverage.csv', ['date'], ['complete']),
+    gaPages: dashboardCsv_(exports, 'ga4_pages.csv', ['date', 'pagePath'], ['screenPageViews']),
+    webPages: dashboardCsv_(exports, 'gsc_pages.csv', ['date', 'page'], ['clicks', 'impressions']),
+    aiPages: dashboardCsv_(exports, 'gsc_ai_pages.csv', ['date', 'page'], ['clicks', 'impressions']),
+    observationStore: dashboardManualRead_(exports, DASHBOARD_OBSERVATIONS_, dashboardObservation_, today, false),
+    bingStore: dashboardManualRead_(exports, DASHBOARD_BING_, dashboardBingSnapshot_, today, true),
+    clarityRaw: dashboardRaw_('CLARITY', '_clarity_channel_1d.json', today),
+    crawlerRaw: dashboardRaw_('CRAWLERS', '_crawlers_observations.json', today)
+  };
+}
+
+function dashboardBuildData_(days, periodEnd, input) {
+  var now = input.now, today = input.today;
   var cutoff = archiveShift_(today, -3);
   var fixed = periodEnd != null && periodEnd !== '';
   var end = fixed ? dashboardDate_(periodEnd) : null;
   if (fixed && (!end || end > cutoff)) throw new Error('終了日は3日前以前の有効な日付を指定してください。');
-
-  // Do not take a lock here: the daily archive can call this while holding it.
-  var exports = null;
-  try { exports = dashboardExports_(); } catch (error) { /* Missing or inaccessible archive. */ }
-  var ga = dashboardCsv_(exports, 'ga4_daily.csv', ['date'], ['sessions', 'screenPageViews']);
-  var web = dashboardCsv_(exports, 'gsc_daily.csv', ['date'], ['clicks', 'impressions']);
-  var ai = dashboardCsv_(exports, 'gsc_ai_daily.csv', ['date'], ['clicks', 'impressions']);
-  var acquisition = dashboardCsv_(exports, 'ga4_acquisition.csv', ['date', 'sessionSourceMedium', 'landingPage'], ['sessions', 'screenPageViews']);
-  var actions = dashboardCsv_(exports, 'ga4_actions.csv', ['date', 'eventName', 'pagePath'], ['eventCount']);
-  var attributed = dashboardCsv_(exports, 'ga4_action_sources.csv', ['date', 'eventName', 'sessionSourceMedium', 'pagePath'], ['eventCount']);
-  var coverage = dashboardCsv_(exports, 'ga4_action_sources_coverage.csv', ['date'], ['complete']);
-  var gaPages = dashboardCsv_(exports, 'ga4_pages.csv', ['date', 'pagePath'], ['screenPageViews']);
-  var webPages = dashboardCsv_(exports, 'gsc_pages.csv', ['date', 'page'], ['clicks', 'impressions']);
-  var aiPages = dashboardCsv_(exports, 'gsc_ai_pages.csv', ['date', 'page'], ['clicks', 'impressions']);
-  var observationStore = dashboardManualRead_(exports, DASHBOARD_OBSERVATIONS_, dashboardObservation_, today, false);
-  var bingStore = dashboardManualRead_(exports, DASHBOARD_BING_, dashboardBingSnapshot_, today, true);
+  var ga = input.ga, web = input.web, ai = input.ai, acquisition = input.acquisition;
+  var actions = input.actions, attributed = input.attributed, coverage = input.coverage;
+  var gaPages = input.gaPages, webPages = input.webPages, aiPages = input.aiPages;
+  var observationStore = input.observationStore, bingStore = input.bingStore;
 
   var gaDay = function(day) { return dashboardDaily_(ga, day, 'sessions'); };
   var webDay = function(day) { return dashboardDaily_(web, day, 'impressions'); };
@@ -171,7 +260,7 @@ function getDashboardData(days, periodEnd) {
   status.push({ name: 'AI推薦・引用の手動観測', status: observationStore.error ? 'partial' : 'manual', note: observationStore.error ? '保存済み観測を読み取れません。' : '人工的な質問の個別観測。分析期間と独立した最新100件。推薦率・利用者数ではない。' });
   status.push({ name: 'Bing AI Performance', status: bingStore.error ? 'partial' : bingStore.rows.length ? 'manual' : 'unavailable', note: bingStore.error ? '保存済み実測を読み取れません。' : 'API未接続。管理画面の実測スナップショットを最大12期間表示。期間の重複や範囲の違いがあるため合算しない。' });
   status.push({ name: 'その他AI・Googleビジネスプロフィール', status: 'unavailable', note: 'サービス全体の引用・推薦・来店集計は未取得。GA4の識別可能流入とは別。' });
-  var auxiliary = dashboardAuxiliary_(current, previous, today);
+  var auxiliary = dashboardAuxiliary_(current, previous, today, input.clarityRaw, input.crawlerRaw);
   status = status.concat(auxiliary.status);
 
   if (!common || end > common || end < cutoff && !fixed) finding('優先: データの確定・欠測を確認', 'GA4とGSCの共通対象日: ' + (common || '未確認') + '。最新の確定対象目安は' + cutoff + '。欠測・遅延はゼロとして扱いません。', 'attention');
@@ -216,11 +305,10 @@ function dashboardRaw_(key, suffix, today) {
   } catch (error) { return null; }
 }
 
-function dashboardAuxiliary_(current, previous, today) {
+function dashboardAuxiliary_(current, previous, today, c, raw) {
   var clarity = [];
   var crawlers = [];
   var status = [];
-  var c = dashboardRaw_('CLARITY', '_clarity_channel_1d.json', today);
   if (c && c.data && Array.isArray(c.data.metrics)) {
     var traffic = c.data.metrics.filter(function(metric) { return metric.metricName === 'Traffic'; })[0];
     var range = c.requestedRange || {};
@@ -229,7 +317,6 @@ function dashboardAuxiliary_(current, previous, today) {
     });
   }
   status.push({ name: 'Microsoft Clarity', status: clarity.length ? (dashboardLastSuccess_('CLARITY', today) < archiveShift_(today, -1) ? 'partial' : 'ok') : 'unavailable', note: '最新24時間のチャネル別スナップショット。GA4とは定義が異なり、重複する窓を合算しない。Clarityのボット分類はAIの確認ではない。' });
-  var raw = dashboardRaw_('CRAWLERS', '_crawlers_observations.json', today);
   if (raw && raw.data && Array.isArray(raw.data.observations)) {
     var start = dashboardDate_(raw.data.start), end = dashboardDate_(raw.data.end);
     var curCovered = start && end && start <= current[0] && end >= current[current.length - 1];
@@ -253,12 +340,18 @@ function dashboardAuxiliary_(current, previous, today) {
   return { clarity: clarity, crawlers: crawlers, status: status };
 }
 
-function dashboardExports_() {
+function dashboardRoot_() {
   var id = PropertiesService.getScriptProperties().getProperty('ARCHIVE_FOLDER_ID');
   if (!id) return null;
   var metadata = Drive.Files.get(id, { fields: 'id,mimeType,trashed' });
   if (!metadata || metadata.trashed || metadata.mimeType !== 'application/vnd.google-apps.folder') return null;
-  var folders = archiveDriveFolder_(metadata).getFoldersByName('exports');
+  return archiveDriveFolder_(metadata);
+}
+
+function dashboardExports_() {
+  var root = dashboardRoot_();
+  if (!root) return null;
+  var folders = root.getFoldersByName('exports');
   if (!folders.hasNext()) return null;
   var folder = folders.next();
   if (folders.hasNext()) throw new Error('Ambiguous exports folder');
@@ -504,6 +597,10 @@ function dashboardManualSave_(input, name, validate, csv) {
     var content = csv ? [DASHBOARD_BING_HEADERS_].concat(rows.map(function(row) { return DASHBOARD_BING_HEADERS_.map(function(key) { return row[key]; }); })).map(function(row) { return row.map(archiveCsvCell_).join(','); }).join('\n') + '\n' : JSON.stringify(rows, null, 2);
     if (store.file) store.file.setContent(content);
     else folder.createFile(name, content, MimeType.PLAIN_TEXT);
+    // Never serve a cached version that predates a successful manual change.
+    PropertiesService.getScriptProperties().deleteProperty(DASHBOARD_SNAPSHOT_KEY_);
+    try { dashboardRefreshSnapshots_(dashboardRoot_(), dashboardLoadInputs_()); }
+    catch (error) { console.log('Dashboard snapshot refresh deferred; will use live archive.'); }
     return { ok: true };
   } catch (error) { throw new Error('保存できませんでした。既存のアーカイブと保存件数を確認してください。'); }
   finally { lock.releaseLock(); }

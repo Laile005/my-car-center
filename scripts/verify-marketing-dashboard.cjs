@@ -4,7 +4,6 @@ const path = require('node:path');
 const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright');
 
 const html = fs.readFileSync(path.join(__dirname, 'marketing-archive', 'Dashboard.html'), 'utf8');
-const fixtureScript = `<script>
 const fixture = days => ({ generatedAt: '2026-12-22T00:00:00Z',
   range: {start:'2026-12-01',end:'2026-12-07',previousStart:'2026-11-24',previousEnd:'2026-11-30',days},
   kpis: [{id:'sessions',label:'セッション',value:42,previous:35,unit:'回',note:'検証用'},
@@ -21,7 +20,10 @@ const fixture = days => ({ generatedAt: '2026-12-22T00:00:00Z',
   clarity:[{channel:'Organic Search',sessions:7,botSessions:1,end:'2026-12-22T00:00:00Z'}],
   crawlers:[{agent:'oai-searchbot',purpose:'search',observations:5,previous:2}]
 });
-window.google = {script:{run:{withSuccessHandler(fn){this.ok=fn;return this},withFailureHandler(fn){return this},getDashboardData(days){this.ok(fixture(days))},saveAiObservation(){this.ok({ok:true})},saveBingAiSnapshot(){this.ok({ok:true})}}}};
+const fixtureScript = `<script>
+const fixture = ${fixture.toString()};
+window.dashboardRequestCount=0;
+window.google = {script:{run:{withSuccessHandler(fn){this.ok=fn;return this},withFailureHandler(fn){return this},getDashboardData(days){window.dashboardRequestCount++;this.ok(fixture(days))},saveAiObservation(){this.ok({ok:true})},saveBingAiSnapshot(){this.ok({ok:true})}}}};
 </script>`;
 
 (async () => {
@@ -31,8 +33,10 @@ window.google = {script:{run:{withSuccessHandler(fn){this.ok=fn;return this},wit
       const page = await browser.newPage({ viewport: { width, height: 920 } });
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));
-      await page.setContent(html.replace('<script>', fixtureScript + '<script>'));
+      const testHtml = html.replace('<?!= initialData ?>', JSON.stringify(fixture(28))).replace('<script>', fixtureScript + '<script>');
+      await page.setContent(testHtml);
       await page.locator('#report').waitFor({ state: 'visible' });
+      assert.equal(await page.evaluate(() => window.dashboardRequestCount), 0, 'First render must not require a secondary Apps Script request');
       assert.match(await page.locator('#kpis').innerText(), /42/);
       assert.match(await page.locator('#kpis').innerText(), /取得分/);
       assert.match(await page.locator('#crawler-table').innerText(), /oai-searchbot/);
@@ -41,6 +45,10 @@ window.google = {script:{run:{withSuccessHandler(fn){this.ok=fn;return this},wit
       assert.match(await page.locator('#range-title').innerText(), /7日間/);
       await page.locator('[data-days="90"]').click();
       assert.match(await page.locator('#range-title').innerText(), /90日間/);
+      await page.locator('[data-days="7"]').click();
+      assert.equal(await page.evaluate(() => window.dashboardRequestCount), 2, 'Previously opened periods render without a server request');
+      await page.locator('#refresh').click();
+      assert.equal(await page.evaluate(() => window.dashboardRequestCount), 3, 'Explicit refresh bypasses the page cache');
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1), false, `overflow at ${width}px`);
       assert.deepEqual(errors, [], `page errors at ${width}px`);
       await page.close();

@@ -272,12 +272,14 @@ function archiveDashboardReports_(context) {
   var monthEnd = archiveShift_(cutoff.slice(0, 7) + '-01', -1);
   var monthDays = Number(monthEnd.slice(-2));
   var folder = archiveFolder_(context.root, 'reports');
+  var input = dashboardLoadInputs_();
   [{ name: 'weekly-' + sunday + '.json', days: 7, end: sunday },
     { name: 'monthly-' + monthEnd.slice(0, 7) + '.json', days: monthDays, end: monthEnd }].forEach(function(report) {
     if (archiveFile_(folder, report.name)) return;
-    var data = getDashboardData(report.days, report.end);
+    var data = dashboardBuildData_(report.days, report.end, input);
     archiveReplace_(folder, report.name, JSON.stringify(data, null, 2));
   });
+  dashboardRefreshSnapshots_(context.root, input);
 }
 
 function backfillActionSourcesHistory() {

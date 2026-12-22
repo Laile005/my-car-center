@@ -312,6 +312,7 @@
     </div>
   </main>
 
+  <script type="application/json" id="initial-data"><?!= initialData ?></script>
   <script>
     'use strict';
     const $ = id => document.getElementById(id);
@@ -326,6 +327,7 @@
     let requestedDays = 28;
     let requestId = 0;
     let displayedDays = null;
+    const displayedCache = new Map();
 
     function element(tag, className, content) {
       const node = document.createElement(tag);
@@ -589,10 +591,21 @@
       $('retry').hidden = kind !== 'error';
       $('report').setAttribute('aria-busy', String(kind === 'loading'));
     }
-    function load(days) {
+    function acceptData(data, days) {
+      if (!data || typeof data !== 'object' || !data.range || data.range.days !== days) return false;
+      try { render(data); }
+      catch (_) { $('report').hidden = true; displayedDays = null; notice('error', 'レポートを表示できませんでした。再試行してください。'); return false; }
+      displayedCache.set(days, data);
+      displayedDays = days;
+      $('report').hidden = false;
+      notice('', '');
+      return true;
+    }
+    function load(days, refresh = false) {
       requestedDays = days;
       const id = ++requestId;
       document.querySelectorAll('[data-days]').forEach(button => button.setAttribute('aria-pressed', String(Number(button.dataset.days) === days)));
+      if (!refresh && displayedCache.has(days) && acceptData(displayedCache.get(days), days)) return;
       const previous = displayedDays === null ? '' : ' 現在は前回取得した' + displayedDays + '日間の結果を表示しています。';
       notice('loading', days + '日間のレポートを取得中…' + previous);
       const fail = () => {
@@ -606,11 +619,7 @@
       try {
         google.script.run.withSuccessHandler(data => {
           if (id !== requestId) return;
-          if (!data || typeof data !== 'object' || !data.range) { fail(); return; }
-          try { render(data); } catch (_) { $('report').hidden = true; displayedDays = null; notice('error', 'レポートを表示できませんでした。再試行してください。'); return; }
-          displayedDays = numeric(data.range.days) ? data.range.days : days;
-          $('report').hidden = false;
-          notice('', '');
+          if (!acceptData(data, days)) fail();
         }).withFailureHandler(fail).getDashboardData(days);
       } catch (_) { fail(); }
     }
@@ -642,7 +651,8 @@
           form.reset();
           if (after) after();
           formStatus(statusId, '保存しました。集計対象外の期間の記録は表示されない場合があります。');
-          load(requestedDays);
+          displayedCache.clear();
+          load(requestedDays, true);
         }).withFailureHandler(fail);
         runner[method](payload);
       } catch (_) { fail(); }
@@ -682,9 +692,11 @@
     $('obs-date').value = today();
     ['obs-date', 'bing-start', 'bing-end'].forEach(id => { $(id).max = today(); });
     document.querySelectorAll('[data-days]').forEach(button => button.addEventListener('click', () => load(Number(button.dataset.days))));
-    $('refresh').addEventListener('click', () => load(requestedDays));
-    $('retry').addEventListener('click', () => load(requestedDays));
-    load(requestedDays);
+    $('refresh').addEventListener('click', () => { displayedCache.clear(); load(requestedDays, true); });
+    $('retry').addEventListener('click', () => load(requestedDays, true));
+    let initial = null;
+    try { initial = JSON.parse($('initial-data').textContent); } catch (_) { /* Live fallback. */ }
+    if (!acceptData(initial, requestedDays)) load(requestedDays);
   </script>
 </body>
 </html>
