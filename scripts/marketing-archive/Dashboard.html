@@ -133,6 +133,28 @@
     .form-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-top: 15px; }
     .form-status { font-size: 13px; color: var(--brand); overflow-wrap: anywhere; flex: 1 1 180px; }
     .form-status[data-kind="error"] { color: var(--red); }
+    .section-note { margin: 9px 0; color: var(--muted); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .history-tools { display: flex; flex-wrap: wrap; align-items: end; gap: 10px 14px; margin: 12px 0; }
+    .history-tools .field { flex: 0 1 200px; }
+    .history-tools .field.search { flex: 1 1 240px; max-width: 440px; }
+    .history-tools input, .history-tools select { min-height: 38px; }
+    .history-tools .primary { margin-left: auto; }
+    .history-title { min-width: 220px; max-width: 400px; overflow-wrap: anywhere; }
+    .history-title .muted { display: block; margin-top: 4px; }
+    .history-detail { min-width: 155px; }
+    .history-detail[open] { min-width: 260px; }
+    .history-detail summary { padding: 0; color: var(--brand); }
+    .history-detail[open] > summary { border-bottom: 0; }
+    .record-meta { margin: 7px 0 0; display: grid; gap: 6px; }
+    .record-meta dt { font-size: 12px; font-weight: 650; color: var(--muted); }
+    .record-meta dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .record-action { min-height: 34px; padding: 4px 10px; white-space: nowrap; font-size: 12px; }
+    .badge.overdue { background: #fff2ef; color: var(--red); }
+    .review-date .badge { display: flex; margin-top: 4px; }
+    .impact-summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; padding: 12px 14px; }
+    .impact-summary .record-meta { margin: 0; flex: 1 1 240px; }
+    .impact-heading { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; max-width: 100%; overflow-wrap: anywhere; }
+    .brief-copy { padding: 12px 16px; white-space: pre-wrap; overflow-wrap: anywhere; }
     .health-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-bottom: 12px; }
     .health-summary .badge { padding-inline: 10px; }
     .footer { margin-top: 26px; padding-top: 13px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
@@ -168,6 +190,8 @@
       th, td { padding: 9px 11px; }
       .fields { grid-template-columns: 1fr; }
       .form-wrap { padding: 13px; }
+      .history-tools .field, .history-tools .field.search { flex: 1 1 100%; max-width: none; }
+      .history-tools .primary { margin-left: 0; }
     }
     @media (max-width: 350px) {
       .kpi-grid, .sample-summary { grid-template-columns: 1fr; }
@@ -186,7 +210,7 @@
       <div class="header-right"><span class="private"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>オーナー用・非公開</span></div>
     </div>
     <nav class="shell nav" aria-label="レポート内ナビゲーション">
-      <a href="#overview">概要</a><a href="#trends">アクセス・検索</a><a href="#ai">AI検索・流入</a><a href="#bing">Bing AI</a><a href="#observations">定点観測</a><a href="#actions">行動</a><a href="#pages">ページ</a><a href="#health">取得状況</a>
+      <a href="#overview">概要</a><a href="#findings">所見</a><a href="#analysis-brief">分析ブリーフ</a><a href="#trends">アクセス・検索</a><a href="#search">検索意図</a><a href="#ai">AI検索・流入</a><a href="#bing">Bing AI</a><a href="#observations">定点観測</a><a href="#competitive">AI競合</a><a href="#actions">行動</a><a href="#clarity">閲覧品質</a><a href="#pages">ページ</a><a href="#history">施策・履歴</a><a href="#health">取得状況</a>
     </nav>
   </header>
 
@@ -219,11 +243,24 @@
         <div id="finding-list" class="surface findings"></div>
       </section>
 
+      <section id="analysis-brief" aria-labelledby="analysis-brief-title">
+        <details class="surface disclosure"><summary id="analysis-brief-title">分析ブリーフ（選択期間の要約）</summary><div id="brief-text" class="brief-copy"></div></details>
+      </section>
+
       <section id="trends" aria-labelledby="trends-title">
         <div class="section-head"><h2 id="trends-title">アクセス・検索の推移</h2><p>GA4 / Google Search Console</p></div>
         <div id="web-charts" class="chart-grid"></div>
         <p class="chart-note">各指標は独立した縦軸です。点・線のない日は未取得として扱い、ゼロとは区別します。</p>
         <details class="surface disclosure"><summary>日別データ（全指標）</summary><div id="daily-table"></div></details>
+      </section>
+
+      <section id="search" aria-labelledby="search-title">
+        <div class="section-head"><h2 id="search-title">検索キーワード・意図</h2><p>Google Search Console / Web検索</p></div>
+        <p id="search-note" class="section-note"></p>
+        <details class="surface disclosure" open><summary>検索意図別の実績</summary><div id="intent-table"></div></details>
+        <details class="surface disclosure"><summary>検索キーワード別の実績</summary><div id="query-table"></div></details>
+        <details class="surface disclosure"><summary>検索キーワードと流入先ページ</summary><div id="query-page-table"></div></details>
+        <p class="chart-note">取得できた検索語の集計です。匿名化・省略があり、サイト全体の合計とは一致しない場合があります。</p>
       </section>
 
       <section id="ai" aria-labelledby="ai-title">
@@ -270,8 +307,11 @@
                 <div class="field"><label for="obs-date">観測日 <span>必須</span></label><input id="obs-date" name="date" type="date" required></div>
                 <div class="field"><label for="obs-platform">サービス <span>必須</span></label><input id="obs-platform" name="platform" list="platforms" required><datalist id="platforms"><option value="ChatGPT"><option value="Gemini"><option value="Google AI"><option value="Perplexity"><option value="Claude"><option value="Microsoft Copilot"><option value="Bing"></datalist></div>
                 <div class="field full"><label for="obs-prompt">固定プロンプト <span>必須</span></label><textarea id="obs-prompt" name="prompt" rows="3" required></textarea></div>
+                <div class="field full"><label for="obs-intent">質問の意図 <span>任意</span></label><input id="obs-intent" name="intent" maxlength="80"></div>
                 <div class="field"><label for="obs-recommended">山本マイカーの推薦</label><select id="obs-recommended" name="recommended"><option value="">未確認</option><option value="true">あり</option><option value="false">なし</option></select></div>
                 <div class="field"><label for="obs-cited">サイトの引用</label><select id="obs-cited" name="cited"><option value="">未確認</option><option value="true">あり</option><option value="false">なし</option></select></div>
+                <div class="field full"><label for="obs-competitors">確認した競合名 <span>任意・1行につき1件 / 最大15件</span></label><textarea id="obs-competitors" name="competitors" rows="3" placeholder="未確認の場合は空欄"></textarea></div>
+                <div class="field full"><label for="obs-context">観測条件・地域・モデル等 <span>任意</span></label><textarea id="obs-context" name="context" rows="2" maxlength="600"></textarea></div>
                 <div class="field full"><label for="obs-url">引用 URL <span>任意</span></label><input id="obs-url" name="url" type="url" inputmode="url" autocomplete="off"></div>
                 <div class="field full"><label for="obs-note">メモ <span>任意</span></label><textarea id="obs-note" name="note" rows="2"></textarea></div>
               </div>
@@ -279,6 +319,13 @@
             </fieldset>
           </form>
         </details>
+      </section>
+
+      <section id="competitive" aria-labelledby="competitive-title">
+        <div class="section-head"><h2 id="competitive-title">AI検索の競合観測</h2><span class="badge manual">手動サンプル</span></div>
+        <details class="surface disclosure" open><summary>サービス・質問意図別の観測</summary><div id="competitive-table"></div></details>
+        <details class="surface disclosure"><summary>確認した競合名</summary><div id="competitor-table"></div></details>
+        <p class="boundary">実際に記録された人工的な質問の結果のみです。競合が未確認の場合は含めず、推薦率・市場シェアや競争順位とはみなしません。</p>
       </section>
 
       <section id="actions" aria-labelledby="actions-title">
@@ -297,10 +344,59 @@
         <p class="chart-note">自己申告のエージェントを集計しています。AIによる推薦・引用回数や実際の人の訪問数とは異なります。</p>
       </section>
 
+      <section id="clarity" aria-labelledby="clarity-title">
+        <div class="section-head"><h2 id="clarity-title">Clarity 閲覧行動・品質</h2><p>最新の保存済みスナップショット / 集計期間と独立</p></div>
+        <p id="clarity-note" class="section-note"></p>
+        <details class="surface disclosure" open><summary>ページ別の閲覧行動</summary><div id="clarity-detail-table"></div></details>
+        <details class="surface disclosure"><summary>デバイス別のセッション</summary><div id="clarity-device-table"></div></details>
+        <p class="chart-note">デッドクリック・連打・すぐ戻る行動などは閲覧品質の観測指標です。個人の訪問や不具合の原因を断定できず、他の取得窓やGA4とは合算しません。</p>
+      </section>
+
       <section id="pages" aria-labelledby="pages-title">
         <div class="section-head"><h2 id="pages-title">ページ別実績</h2><p>閲覧・検索露出・クリック</p></div>
         <div id="page-table" class="surface"></div>
         <p class="chart-note">ページ単位とサイト全体の検索集計は異なる場合があります。ページ別の数値をサイト全体の合計として扱いません。</p>
+      </section>
+
+      <section id="history" aria-labelledby="history-title">
+        <div class="section-head"><h2 id="history-title">施策・実装履歴</h2><p>表示期間と独立した記録 / 追記方式</p></div>
+        <div class="detail-head"><h3>再確認予定</h3><span id="reminder-summary" class="muted" aria-live="polite"></span></div>
+        <div id="review-reminders" class="surface"></div>
+        <div class="history-tools">
+          <div class="field search"><label for="history-search">施策の検索</label><input id="history-search" type="search" placeholder="タイトル・サービス・対象ページ・ID"></div>
+          <div class="field"><label for="history-status-filter">記録の状態</label><select id="history-status-filter"><option value="">すべて</option></select></div>
+          <button id="new-decision" type="button" class="primary">施策・確認を追記</button>
+        </div>
+        <div class="detail-head"><h3>判断・振り返りの記録</h3><span id="history-count" class="muted" aria-live="polite"></span></div>
+        <div id="history-table" class="surface"></div>
+        <details class="surface disclosure" id="history-details">
+          <summary>判断・確認結果の新規記録</summary>
+          <form id="history-form" class="form-wrap">
+            <fieldset id="history-fields">
+              <div class="fields">
+                <div class="field"><label for="history-date">判断・確認日 <span>必須</span></label><input id="history-date" name="date" type="date" required></div>
+                <div class="field"><label for="history-kind">記録種別</label><select id="history-kind" name="kind"><option value="decision">判断・施策</option><option value="review">振り返り・確認</option></select></div>
+                <div class="field"><label for="history-status">状態</label><select id="history-status" name="status" required></select></div>
+                <div class="field"><label for="history-service">対象サービス・領域 <span>必須</span></label><input id="history-service" name="service" maxlength="80" required></div>
+                <div class="field full"><label for="history-title-input">施策タイトル <span>必須</span></label><input id="history-title-input" name="title" maxlength="180" required></div>
+                <div class="field full"><label for="history-related">関連する過去の記録 <span>振り返りの場合は必須</span></label><select id="history-related" name="relatedId"><option value="">関連なし</option></select></div>
+                <div class="field full"><label for="history-evidence">根拠・観測事実 <span>任意</span></label><textarea id="history-evidence" name="evidence" rows="3" maxlength="1000"></textarea></div>
+                <div class="field full"><label for="history-action">実施内容・判断 <span>任意</span></label><textarea id="history-action" name="action" rows="3" maxlength="1000"></textarea></div>
+                <div class="field full"><label for="history-hypothesis">仮説・期待する変化 <span>任意</span></label><textarea id="history-hypothesis" name="hypothesis" rows="2" maxlength="1000"></textarea></div>
+                <div class="field full"><label for="history-paths">対象ページのパス <span>任意・1行につき1件 / 最大20件</span></label><textarea id="history-paths" name="paths" rows="2" placeholder="/used-cars/"></textarea></div>
+                <div class="field"><label for="history-review">次回確認予定日 <span>任意</span></label><input id="history-review" name="reviewDate" type="date"></div>
+                <div class="field"><label for="history-commit">関連コミットハッシュ <span>任意</span></label><input id="history-commit" name="commit" maxlength="64"></div>
+                <div class="field full"><label for="history-outcome">確認した結果・残る課題 <span>任意</span></label><textarea id="history-outcome" name="outcome" rows="3" maxlength="1000"></textarea></div>
+              </div>
+              <p class="chart-note">過去の記録は変更せず新しい記録を追加します。結果と仮説は分けて記録し、数値の変化だけで施策の効果を断定しません。個人情報・認証情報は入力しないでください。</p>
+              <div class="form-foot"><button class="primary" type="submit">新しい記録を保存</button><span id="history-form-status" class="form-status" role="status" aria-live="polite"></span></div>
+            </fieldset>
+          </form>
+        </details>
+        <details class="surface disclosure"><summary>サイトの実装・変更記録</summary><div id="change-table"></div></details>
+        <div class="detail-head"><h3>変更前後の実績比較</h3><span class="muted">記録ごとに固有の比較期間</span></div>
+        <p class="boundary"><strong>実測値の前後比較であり、因果関係を示すものではありません。</strong> 季節性・検索需要・他の変更・欠測などの影響を含みます。取得分は部分集計であり、増減率の比較は行いません。</p>
+        <div id="impact-list"></div>
       </section>
 
       <section id="health" aria-labelledby="health-title">
@@ -319,6 +415,8 @@
     const list = value => Array.isArray(value) ? value.filter(row => row && typeof row === 'object') : [];
     const numeric = value => typeof value === 'number' && Number.isFinite(value);
     const numberFormat = new Intl.NumberFormat('ja-JP', { maximumFractionDigits: 4 });
+    const deltaIntegerFormat = new Intl.NumberFormat('ja-JP', { maximumFractionDigits: 0 });
+    const deltaDecimalFormat = new Intl.NumberFormat('ja-JP', { maximumFractionDigits: 1 });
     const fmt = value => !numeric(value) ? '—' : value !== 0 && Math.abs(value) < .0001 ? value.toPrecision(3) : numberFormat.format(value);
     const text = value => typeof value === 'string' && value.trim() ? value : '—';
     const dateFormat = new Intl.DateTimeFormat('ja-JP', { timeZone: 'Asia/Tokyo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
@@ -328,6 +426,7 @@
     let requestId = 0;
     let displayedDays = null;
     const displayedCache = new Map();
+    const renderedShared = new Map();
 
     function element(tag, className, content) {
       const node = document.createElement(tag);
@@ -339,6 +438,10 @@
     function empty(message) { return element('div', 'empty', message); }
     function badge(label, kind) { return element('span', 'badge' + (kind ? ' ' + kind : ''), label); }
     function signed(value) { return (value > 0 ? '+' : '') + fmt(value); }
+    function signedDelta(value) {
+      const formatter = Math.abs(value) >= 10 ? deltaIntegerFormat : deltaDecimalFormat;
+      return (value > 0 ? '+' : '') + formatter.format(value);
+    }
     function dateKey(value) {
       if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
       const t = Date.parse(value + 'T00:00:00Z');
@@ -360,8 +463,8 @@
       if (!Number.isFinite(diff)) return element('span', 'delta', '比較不可');
       const kind = diff > 0 ? ' up' : diff < 0 ? ' down' : '';
       let label;
-      if (unit === '%' || unit === '％') label = signed(diff) + ' pt';
-      else if (previous > 0 && Number.isFinite(diff / previous * 100)) label = signed(diff / previous * 100) + '%';
+      if (unit === '%' || unit === '％') label = signedDelta(diff) + ' pt';
+      else if (previous > 0 && Number.isFinite(diff / previous * 100)) label = signedDelta(diff / previous * 100) + '%';
       else if (previous === 0 && current === 0) label = '増減なし';
       else if (previous === 0) label = signed(diff) + (unit || '') + '（前期0）';
       else label = signed(diff) + (unit || '');
@@ -489,7 +592,7 @@
 
     // All payload strings are inserted as text, never as HTML or navigation URLs.
     function renderTable(id, columns, rows, emptyText, label) {
-      const target = $(id);
+      const target = typeof id === 'string' ? $(id) : id;
       target.replaceChildren();
       if (!rows.length) { target.append(empty(emptyText)); return; }
       const wrapper = element('div', 'table-scroll');
@@ -520,6 +623,32 @@
     const col = (label, key, className) => ({ label, key, className });
     const numCol = (label, key) => ({ label, className: 'num', format: row => fmt(row[key]) });
     const deltaCol = (current, previous) => ({ label: '前期比', className: 'num', format: row => difference(row[current], row[previous], '回') });
+    const scalar = value => numeric(value) ? fmt(value) : text(value);
+    const stringList = value => Array.isArray(value) ? value.filter(item => typeof item === 'string' && item.trim()) : [];
+    const listText = value => stringList(value).join('\n') || '—';
+    const lines = value => [...new Set(value.split(/\r?\n/).map(line => line.trim()).filter(Boolean))];
+    const searchColumns = [numCol('表示回数', 'impressions'), numCol('前期表示', 'previousImpressions'),
+      { ...deltaCol('impressions', 'previousImpressions'), label: '表示 前期比' }, numCol('クリック数', 'clicks'), numCol('前期クリック', 'previousClicks'),
+      { ...deltaCol('clicks', 'previousClicks'), label: 'クリック 前期比' }];
+
+    function renderSearch(data) {
+      $('search-note').textContent = typeof data.searchNote === 'string' ? data.searchNote : '';
+      renderTable('intent-table', [col('検索意図', 'label', 'path'), ...searchColumns, numCol('検索語数', 'queryCount'), col('補足', 'note', 'wide-cell')], list(data.intentGroups), '検索意図別の集計は未取得です。', '検索意図別実績');
+      renderTable('query-table', [col('検索語', 'query', 'path'), col('検索意図', 'intent'), ...searchColumns,
+        { label: 'CTR', className: 'num', format: row => numeric(row.ctr) ? fmt(row.ctr * 100) + '%' : '—' }, numCol('平均掲載順位', 'position')], list(data.queries), '検索キーワード別の実績は未取得です。', '検索キーワード別実績');
+      renderTable('query-page-table', [col('検索語', 'query', 'path'), col('ページ', 'path', 'path'), numCol('表示回数', 'impressions'), numCol('クリック数', 'clicks')], list(data.queryPages), '検索語とページの組み合わせは未取得です。', '検索キーワードとページ');
+    }
+
+    function renderClarity(data) {
+      $('clarity-note').textContent = typeof data.clarityNote === 'string' ? data.clarityNote : '';
+      renderTable('clarity-detail-table', [col('ページ', 'path', 'path'), numCol('セッション', 'sessions'), numCol('ボット分類', 'botSessions'), numCol('デッドクリック', 'deadClicks'), numCol('連打', 'rageClicks'), numCol('すぐ戻る', 'quickBacks'), numCol('スクリプトエラー', 'scriptErrors'), { label: '平均スクロール深度', className: 'num', format: row => numeric(row.scrollDepth) ? fmt(row.scrollDepth) + '%' : '—' }, numCol('アクティブ時間', 'activeTime')], list(data.clarityDetails), 'ページ別の閲覧行動は未取得です。', 'Clarity ページ別閲覧行動');
+      renderTable('clarity-device-table', [col('デバイス', 'device'), numCol('セッション', 'sessions'), numCol('ボット分類', 'botSessions')], list(data.clarityDevices), 'デバイス別の閲覧行動は未取得です。', 'Clarity デバイス別');
+    }
+
+    function renderCompetitive(data) {
+      renderTable('competitive-table', [col('サービス', 'platform'), col('質問意図', 'intent', 'path'), numCol('観測件数', 'observations'), numCol('推薦あり', 'recommended'), numCol('引用あり', 'cited'), numCol('競合確認件数', 'competitorsChecked'), col('補足', 'note', 'wide-cell')], list(data.competitive), '競合観測の集計はまだありません。', 'AI検索の競合観測');
+      renderTable('competitor-table', [col('競合名', 'name', 'path'), numCol('観測記録数', 'count'), col('補足', 'note', 'wide-cell')], list(data.competitorNames), '競合名の記録はまだありません。', '確認した競合名');
+    }
 
     function renderTrends(rows) {
       $('web-charts').replaceChildren(...metrics.slice(0, 3).map(metric => chart(rows, metric)));
@@ -540,6 +669,7 @@
     }
 
     const yesNo = value => value === true ? 'あり' : value === false ? 'なし' : '未確認';
+    const competitorText = value => Array.isArray(value) ? (stringList(value).join('\n') || 'なし（確認済み）') : '未確認';
     function sampleStat(label, count, denominator) {
       const stat = element('div', 'sample-stat');
       const value = element('div', 'value');
@@ -553,7 +683,126 @@
       const rec = known('recommended'), cite = known('cited');
       $('sample-summary').replaceChildren(sampleStat('取得した観測記録', rows.length), sampleStat('推薦あり', rec ? yes('recommended') : null, rec), sampleStat('引用あり', cite ? yes('cited') : null, cite));
       const sorted = rows.slice().sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
-      renderTable('observation-table', [col('観測日', 'date', 'date'), col('サービス', 'platform'), col('プロンプト', 'prompt', 'wide-cell'), { label: '推薦', format: row => yesNo(row.recommended) }, { label: '引用', format: row => yesNo(row.cited) }, col('引用URL', 'url', 'wide-cell'), col('メモ', 'note', 'wide-cell')], sorted, '手動の観測記録はまだありません。', '定点観測記録');
+      renderTable('observation-table', [col('観測日', 'date', 'date'), col('サービス', 'platform'), col('プロンプト', 'prompt', 'wide-cell'), col('質問意図', 'intent'), { label: '推薦', format: row => yesNo(row.recommended) }, { label: '引用', format: row => yesNo(row.cited) }, { label: '競合名', className: 'wide-cell', format: row => competitorText(row.competitors) }, col('観測条件', 'context', 'wide-cell'), col('引用URL', 'url', 'wide-cell'), col('メモ', 'note', 'wide-cell')], sorted, '手動の観測記録はまだありません。', '定点観測記録');
+    }
+
+    const historyStatuses = {
+      planned: ['予定', 'manual'], implemented: ['実施済み', 'ok'], monitoring: ['経過観察', 'manual'],
+      hold: ['保留', 'attention'], 'no-change': ['変更なし', ''], reviewed: ['確認済み', 'ok']
+    };
+    const historyKinds = { decision: '判断・施策', review: '振り返り・確認' };
+    let historyRows = [];
+    let historyById = new Map();
+    let reviewedIds = new Set();
+    const statusInfo = status => Object.prototype.hasOwnProperty.call(historyStatuses, status) ? historyStatuses[status] : null;
+    const historyStatus = status => statusInfo(status) ? badge(...statusInfo(status)) : badge('不明');
+    const newestFirst = (a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.recordedAt || '').localeCompare(String(a.recordedAt || ''));
+    function recordMetadata(pairs) {
+      const details = element('dl', 'record-meta');
+      for (const [label, value] of pairs) {
+        const part = element('div');
+        part.append(element('dt', '', label), element('dd', '', value));
+        details.append(part);
+      }
+      return details;
+    }
+    function reminder(row, day = today()) {
+      if (dateKey(row.reviewDate) === null) return null;
+      if (reviewedIds.has(row.id)) return ['確認記録あり', 'ok'];
+      const remaining = (dateKey(row.reviewDate) - dateKey(day)) / DAY;
+      if (remaining < 0) return ['期限超過', 'overdue'];
+      if (remaining === 0) return ['本日', 'attention'];
+      if (remaining <= 7) return ['7日以内', 'attention'];
+      return ['予定', 'manual'];
+    }
+    function reviewDateCell(row) {
+      const node = element('div', 'review-date');
+      node.append(element('span', '', text(row.reviewDate)));
+      const state = reminder(row);
+      if (state) node.append(badge(...state));
+      return node;
+    }
+    function reviewButton(row) {
+      if (typeof row.id !== 'string' || !row.id) return '—';
+      const button = element('button', 'secondary record-action', '確認を追記');
+      button.type = 'button';
+      button.dataset.reviewId = row.id;
+      button.setAttribute('aria-label', text(row.title) + ' の確認を追記');
+      return button;
+    }
+    function historyTitleCell(row) {
+      const node = element('div');
+      node.append(element('strong', '', text(row.title)), element('span', 'muted', text(row.service) + ' / ID: ' + text(row.id)));
+      return node;
+    }
+    function historyDetailCell(row) {
+      const details = element('details', 'history-detail');
+      details.append(element('summary', '', '根拠・内容・結果'), recordMetadata([
+        ['根拠・観測事実', text(row.evidence)], ['実施内容・判断', text(row.action)], ['仮説', text(row.hypothesis)],
+        ['対象ページ', listText(row.paths)], ['関連ID', text(row.relatedId)], ['確認した結果', text(row.outcome)],
+        ['コミット', text(row.commit)], ['記録日時', generatedAt(row.recordedAt)]
+      ]));
+      return details;
+    }
+    function renderHistoryRows() {
+      const query = $('history-search').value.trim().toLocaleLowerCase('ja-JP');
+      const status = $('history-status-filter').value;
+      const visible = historyRows.filter(row => (!status || row.status === status) && (!query ||
+        [row.title, row.service, row.id, row.relatedId, row.commit, row.evidence, row.action, row.hypothesis, row.outcome, ...stringList(row.paths)]
+          .some(value => typeof value === 'string' && value.toLocaleLowerCase('ja-JP').includes(query))));
+      $('history-count').textContent = visible.length + ' / ' + historyRows.length + '件';
+      renderTable('history-table', [col('判断・確認日', 'date', 'date'), { label: '施策・サービス', className: 'history-title', format: historyTitleCell },
+        { label: '種別', format: row => Object.prototype.hasOwnProperty.call(historyKinds, row.kind) ? historyKinds[row.kind] : '不明' },
+        { label: '状態', format: row => historyStatus(row.status) }, { label: '次回確認', className: 'date', format: reviewDateCell },
+        { label: '詳細', format: historyDetailCell }, { label: '追記', format: reviewButton }], visible,
+        historyRows.length ? '条件に一致する記録はありません。' : '判断・振り返りの記録はまだありません。', '判断・確認履歴');
+    }
+    function renderHistory(data) {
+      historyRows = list(data.history).slice().sort(newestFirst);
+      historyById = new Map(historyRows.filter(row => typeof row.id === 'string' && row.id).map(row => [row.id, row]));
+      reviewedIds = new Set();
+      for (const row of historyRows) {
+        const original = historyById.get(row.relatedId);
+        if (!original || row.kind !== 'review' || row.id === original.id) continue;
+        const newer = row.recordedAt && original.recordedAt ? row.recordedAt >= original.recordedAt : row.date >= original.date;
+        if (newer) reviewedIds.add(original.id);
+      }
+      const day = today();
+      const pending = historyRows.filter(row => dateKey(row.reviewDate) !== null && !reviewedIds.has(row.id)).sort((a, b) => a.reviewDate.localeCompare(b.reviewDate));
+      const due = pending.filter(row => row.reviewDate <= day).length;
+      const soon = pending.filter(row => row.reviewDate > day && (dateKey(row.reviewDate) - dateKey(day)) / DAY <= 7).length;
+      $('reminder-summary').textContent = '期限到来 ' + due + '件 / 7日以内 ' + soon + '件 / 予定全 ' + pending.length + '件';
+      renderTable('review-reminders', [{ label: '次回確認', className: 'date', format: reviewDateCell }, { label: '施策・サービス', className: 'history-title', format: historyTitleCell }, { label: '状態', format: row => historyStatus(row.status) }, { label: '追記', format: reviewButton }], pending, '表示中の記録に未確認の予定日はありません。', '再確認予定');
+      const related = $('history-related'), selected = related.value;
+      related.replaceChildren(new Option('関連なし', ''));
+      for (const [id, row] of historyById) related.add(new Option(text(row.date) + ' / ' + text(row.title) + ' / ' + text(row.service) + ' / ' + id, id));
+      if (historyById.has(selected)) related.value = selected;
+      renderHistoryRows();
+      renderTable('change-table', [col('日付', 'date', 'date'), col('コミット', 'commit', 'path'), col('変更内容', 'message', 'wide-cell'), col('URL', 'url', 'wide-cell'), col('補足', 'note', 'wide-cell')], list(data.changes).slice().sort(newestFirst), 'サイトの変更記録は未取得です。', 'サイトの実装・変更記録');
+      renderImpacts(list(data.impacts));
+    }
+    function renderImpacts(rows) {
+      const container = $('impact-list');
+      const open = new Set(Array.from(container.querySelectorAll('details[open]'), node => node.dataset.impactId));
+      container.replaceChildren();
+      if (!rows.length) { container.append(empty('変更前後の比較記録はまだありません。')); return; }
+      for (const row of rows.slice().sort(newestFirst)) {
+        const section = element('details', 'surface disclosure');
+        section.dataset.impactId = typeof row.id === 'string' ? row.id : '';
+        section.open = open.has(section.dataset.impactId);
+        const summary = element('summary'), heading = element('span', 'impact-heading');
+        const statuses = { pending: ['期間未確定', 'attention'], ok: ['取得済み', 'ok'], partial: ['部分取得', 'partial'], unavailable: ['未取得', ''] };
+        heading.append(element('span', '', text(row.date) + ' / ' + text(row.title)), Object.prototype.hasOwnProperty.call(statuses, row.status) ? badge(...statuses[row.status]) : badge('不明'));
+        summary.append(heading);
+        const meta = element('div', 'impact-summary');
+        meta.append(recordMetadata([['比較前', dateSpan(row.preStart, row.preEnd)], ['比較後', dateSpan(row.postStart, row.postEnd)], ['比較日数', numeric(row.windowDays) ? fmt(row.windowDays) + '日' : '—']]),
+          recordMetadata([['対象ページ', listText(row.paths)], ['記録ID', text(row.id)], ['補足', text(row.note)]]));
+        const table = element('div');
+        const impactValue = (value, observed) => value == null && numeric(observed) ? fmt(observed) + '（取得分）' : scalar(value);
+        renderTable(table, [col('指標', 'label', 'path'), { label: '変更前', className: 'num', format: metric => impactValue(metric.before, metric.beforeObserved) }, { label: '変更後', className: 'num', format: metric => impactValue(metric.after, metric.afterObserved) }, col('補足', 'note', 'wide-cell')], list(row.rows), '比較可能な実測値は未取得です。', '変更前後の実績比較');
+        section.append(summary, meta, table);
+        container.append(section);
+      }
     }
 
     const healthKinds = { ok: '取得済み', partial: '部分取得', unavailable: '未取得', manual: '手動' };
@@ -565,6 +814,13 @@
       renderTable('health-table', [col('データソース', 'name', 'path'), { label: '状態', format: row => Object.prototype.hasOwnProperty.call(healthKinds, row.status) ? badge(healthKinds[row.status], row.status) : badge('不明') }, col('取得範囲・制約', 'note', 'wide-cell')], rows, '取得状況の情報がありません。', 'データ取得状況');
     }
 
+    function renderShared(key, inputs, draw) {
+      const previous = renderedShared.get(key);
+      if (previous && inputs.every((value, i) => value === previous[i])) return;
+      draw();
+      renderedShared.set(key, inputs);
+    }
+
     function render(data) {
       const range = data.range || {};
       $('range-title').textContent = '表示期間：' + dateSpan(range.start, range.end) + (numeric(range.days) ? '（' + range.days + '日間）' : '');
@@ -572,14 +828,19 @@
       $('generated').textContent = '生成日時：' + generatedAt(data.generatedAt);
       renderKpis(list(data.kpis));
       renderFindings(list(data.findings));
+      $('brief-text').textContent = typeof data.analysisBrief === 'string' && data.analysisBrief.trim() ? data.analysisBrief : '分析ブリーフは未取得です。';
       renderTrends(dailyRows(list(data.series), range));
+      renderSearch(data);
       renderAiSources(list(data.aiSources));
-      renderBing(list(data.bingSnapshots));
-      renderObservations(list(data.observations));
+      renderShared('bing', [data.bingSnapshots], () => renderBing(list(data.bingSnapshots)));
+      renderShared('observations', [data.observations], () => renderObservations(list(data.observations)));
+      renderShared('competitive', [data.competitive, data.competitorNames], () => renderCompetitive(data));
       renderTable('action-table', [col('行動', 'label', 'path'), numCol('回数', 'count'), numCol('前期', 'previous'), deltaCol('count', 'previous'), col('補足', 'note', 'wide-cell')], list(data.actionGroups), '行動データがありません。', 'ユーザーの行動');
       renderTable('clarity-table', [col('チャネル', 'channel'), numCol('セッション', 'sessions'), numCol('ボット分類セッション', 'botSessions'), { label: '取得時刻', format: row => generatedAt(row.end) }], list(data.clarity), '保存済みスナップショットは未確認です。', 'Clarityの最新記録');
+      renderShared('clarity', [data.clarityDetails, data.clarityDevices, data.clarityNote], () => renderClarity(data));
       renderTable('crawler-table', [col('エージェント', 'agent'), col('目的', 'purpose'), numCol('今期の観測', 'observations'), numCol('前期の観測', 'previous')], list(data.crawlers), '対象期間のクローラー記録は未確認です。', 'クローラー記録');
       renderTable('page-table', [col('ページ', 'path', 'path'), numCol('閲覧数', 'views'), numCol('Web検索 表示', 'searchImpressions'), numCol('Google AI 表示', 'aiImpressions'), numCol('Web検索 クリック', 'clicks')], list(data.pages), 'ページ別のデータがありません。', 'ページ別実績');
+      renderShared('history', [data.history, data.changes, data.impacts, today()], () => renderHistory(data));
       renderHealth(list(data.sourceStatus));
     }
 
@@ -657,7 +918,7 @@
           fields.disabled = false;
           form.reset();
           if (after) after();
-          formStatus(statusId, '保存しました。集計対象外の期間の記録は表示されない場合があります。');
+          formStatus(statusId, method === 'saveMarketingDecision' ? '新しい記録を保存しました。更新後の履歴をご確認ください。' : '保存しました。集計対象外の期間の記録は表示されない場合があります。');
           displayedCache.clear();
           load(requestedDays, true);
         }).withFailureHandler(fail);
@@ -670,14 +931,19 @@
       const form = event.currentTarget, fields = $('observation-fields');
       if (fields.disabled) return;
       const data = new FormData(form);
-      const input = { date: data.get('date'), platform: data.get('platform').trim(), prompt: data.get('prompt').trim(), recommended: checked(data.get('recommended')), cited: checked(data.get('cited')), url: data.get('url').trim(), note: data.get('note').trim() };
+      const competitors = lines(data.get('competitors'));
+      const input = { date: data.get('date'), platform: data.get('platform').trim(), prompt: data.get('prompt').trim(), recommended: checked(data.get('recommended')), cited: checked(data.get('cited')), url: data.get('url').trim(), note: data.get('note').trim(), intent: data.get('intent').trim(), competitors: competitors.length ? competitors : null, context: data.get('context').trim() };
       if (dateKey(input.date) === null || input.date > today() || !input.platform || !input.prompt || !validUrl(input.url)) {
         formStatus('observation-form-status', '観測日・サービス・プロンプトを確認してください。URL は http または https で入力してください。', 'error'); return;
+      }
+      if (competitors.length > 15 || competitors.some(name => name.length > 150)) {
+        formStatus('observation-form-status', '競合名は1行150文字、最大15件までです。', 'error'); return;
       }
       save(form, fields, 'observation-form-status', 'saveAiObservation', input, () => {
         $('obs-date').value = today();
         $('obs-platform').value = input.platform;
         $('obs-prompt').value = input.prompt;
+        $('obs-intent').value = input.intent;
       });
     });
 
@@ -696,8 +962,57 @@
       save(form, fields, 'bing-form-status', 'saveBingAiSnapshot', input);
     });
 
+    for (const [key, info] of Object.entries(historyStatuses)) {
+      $('history-status').add(new Option(info[0], key));
+      $('history-status-filter').add(new Option(info[0], key));
+    }
+    function openHistoryForm(row) {
+      if ($('history-fields').disabled) return;
+      $('history-details').open = true;
+      if (row) {
+        const previous = historyById.get($('history-related').value);
+        $('history-kind').value = 'review';
+        $('history-status').value = 'reviewed';
+        $('history-related').required = true;
+        $('history-related').value = row.id;
+        for (const [id, value, old] of [['history-service', row.service, previous?.service], ['history-title-input', row.title, previous?.title], ['history-paths', stringList(row.paths).join('\n'), stringList(previous?.paths).join('\n')]]) {
+          if (!$(id).value || $(id).value === old) $(id).value = value || '';
+        }
+      }
+      $('history-title-input').focus();
+      $('history-details').scrollIntoView({ block: 'start' });
+    }
+    $('new-decision').addEventListener('click', () => openHistoryForm());
+    $('history').addEventListener('click', event => {
+      const button = event.target.closest('[data-review-id]');
+      if (button && historyById.has(button.dataset.reviewId)) openHistoryForm(historyById.get(button.dataset.reviewId));
+    });
+    $('history-search').addEventListener('input', renderHistoryRows);
+    $('history-status-filter').addEventListener('change', renderHistoryRows);
+    $('history-kind').addEventListener('change', event => {
+      const review = event.target.value === 'review';
+      $('history-status').value = review ? 'reviewed' : 'planned';
+      $('history-related').required = review;
+    });
+    $('history-form').addEventListener('submit', event => {
+      event.preventDefault();
+      const form = event.currentTarget, fields = $('history-fields');
+      if (fields.disabled) return;
+      const data = new FormData(form), value = key => data.get(key).trim();
+      const input = { kind: value('kind'), date: value('date'), status: value('status'), service: value('service'), title: value('title'), evidence: value('evidence'), action: value('action'), hypothesis: value('hypothesis'), paths: lines(value('paths')), reviewDate: value('reviewDate'), relatedId: value('relatedId'), outcome: value('outcome'), commit: value('commit') };
+      if (dateKey(input.date) === null || input.date > today() || !Object.prototype.hasOwnProperty.call(historyKinds, input.kind) || !statusInfo(input.status) || !input.service || !input.title ||
+          (input.reviewDate && (dateKey(input.reviewDate) === null || input.reviewDate < input.date)) || (input.kind === 'review' && !input.relatedId) || (input.relatedId && !historyById.has(input.relatedId))) {
+        formStatus('history-form-status', '日付・種別・状態・サービス・タイトル・関連記録を確認してください。再確認予定日は判断・確認日以降にしてください。', 'error'); return;
+      }
+      if (input.paths.length > 20 || input.paths.some(path => !path.startsWith('/') || /[?#]/.test(path)) || (input.commit && !/^[a-f0-9]{7,64}$/i.test(input.commit))) {
+        formStatus('history-form-status', '対象ページは / から始まるクエリ・フラグメントのないパスを20件以内、コミットはハッシュのみ指定してください。', 'error'); return;
+      }
+      save(form, fields, 'history-form-status', 'saveMarketingDecision', input, () => { $('history-date').value = today(); $('history-related').required = false; });
+    });
+
     $('obs-date').value = today();
-    ['obs-date', 'bing-start', 'bing-end'].forEach(id => { $(id).max = today(); });
+    $('history-date').value = today();
+    ['obs-date', 'bing-start', 'bing-end', 'history-date'].forEach(id => { $(id).max = today(); });
     document.querySelectorAll('[data-days]').forEach(button => button.addEventListener('click', () => load(Number(button.dataset.days))));
     $('refresh').addEventListener('click', () => { displayedCache.clear(); load(requestedDays, true); });
     $('retry').addEventListener('click', () => load(requestedDays, true));

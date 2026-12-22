@@ -404,6 +404,10 @@ function archiveChanges_(context) {
     var commits = archiveJson_('https://api.github.com/repos/Laile005/my-car-center/commits?sha=main&per_page=100', {});
     var data = commits.map(function(c) { return { sha: c.sha, date: c.commit.committer.date, message: c.commit.message.split('\n')[0], url: c.html_url }; });
     archiveSave_(context, 'site', 'commits', { observedAt: new Date().toISOString(), limit: 100, branch: 'main' }, data);
+    var rows = data.filter(function(c) { return c.sha && isFinite(Date.parse(c.date)); }).map(function(c) {
+      return [archiveDate_(new Date(c.date), ARCHIVE_ZONE), c.sha, c.message, c.url, c.date];
+    });
+    archiveUpsertCsv_(context.root, 'site_commits.csv', ['date', 'sha', 'message', 'url', 'committedAt'], rows, 2, '', '', false);
   } catch (error) {
     var resources = ['/', '/sitemap.xml', '/styles.css', '/analytics.js'].map(function(path) {
       var url = 'https://yamamoto-mycar.com' + path;

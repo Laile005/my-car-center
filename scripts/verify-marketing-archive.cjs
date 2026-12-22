@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const crypto = require('node:crypto');
+const zlib = require('node:zlib');
 const source = fs.readFileSync('scripts/marketing-archive/Code.gs', 'utf8');
 const stores = new Map();
 let sequence = 0;
@@ -105,7 +106,10 @@ assert.equal(clarityFile.content, JSON.stringify(claritySnapshot), 'Source snaps
 const firstManifest = firstRawFiles.find(f => f.name.endsWith('_run_manifest.json'));
 assert.match(firstManifest.content, /\n  "schemaVersion":/, 'Keep run manifests readable in Drive');
 const exported = root.folders.find(f => f.name === 'exports');
-assert.equal(exported.files.length, 13);
+assert.equal(exported.files.length, 14);
+const commitHistory = exported.files.find(f => f.name === 'site_commits.csv');
+assert.deepEqual(parseCsv(commitHistory.content)[0], ['date', 'sha', 'message', 'url', 'committedAt']);
+assert.equal(parseCsv(commitHistory.content).length, 2);
 const actionSources = exported.files.find(f => f.name === 'ga4_action_sources.csv');
 const actionCoverage = exported.files.find(f => f.name === 'ga4_action_sources_coverage.csv');
 assert.deepEqual(parseCsv(actionSources.content)[0], ['date', 'eventName', 'sessionSourceMedium', 'pagePath', 'eventCount']);
@@ -134,6 +138,7 @@ context.installArchive();
 assert.equal(triggers.length, 2, 'Installing again must not duplicate triggers');
 assert.equal(daily.content, before, 'Replaying the same dates must not double counts');
 assert.equal(JSON.parse(context.archiveFile_(root, 'latest.json').content).captures.length, 17);
+assert.equal(parseCsv(commitHistory.content).length, 2, 'Replayed site versions do not duplicate commit history');
 assert.equal(aiDaily.content, aiBefore, 'AI replay must not double counts');
 assert.equal(webDaily.content, webBefore, 'AI must not alter overall Web counts');
 props.delete('LAST_SUCCESS_GSC_AI');
@@ -266,6 +271,8 @@ console.log('Marketing archive passed: full collection, cloud triggers, idempote
 // Exercise the private dashboard against a fully controlled archive rather than live data.
 busy = false;
 vm.runInContext(fs.readFileSync('scripts/marketing-archive/Dashboard.gs', 'utf8'), context);
+vm.runInContext(fs.readFileSync('scripts/marketing-archive/DashboardInsights.gs', 'utf8'), context);
+vm.runInContext(fs.readFileSync('scripts/marketing-archive/DashboardHistory.gs', 'utf8'), context);
 const html = fs.readFileSync('scripts/marketing-archive/Dashboard.html', 'utf8');
 new vm.Script(html.split('<script>')[1].split('</script>')[0]);
 assert.match(html, /name="robots" content="noindex, nofollow"/);
@@ -288,6 +295,8 @@ assert.equal(kpi('sessions').value, 35);
 assert.equal(kpi('aiSessions').value, 21);
 assert.equal(kpi('aiActions').value, 7);
 assert.equal(kpi('searchImpressions').value, 140);
+assert.match(data.analysisBrief, /検索意図/);
+assert.match(data.analysisBrief, /対応・検証履歴/);
 assert.equal(kpi('googleAiImpressions').value, null, 'Missing days must not be reported as complete or zero');
 assert.equal(kpi('googleAiImpressions').observed, 24, 'Partial observations remain visible');
 assert.equal(context.dashboardAiSource_('unrecognized / ai-assistant'), 'その他の識別AI');
@@ -310,6 +319,8 @@ assert.throws(() => context.getDashboardData(8, end), /期間/);
 // Emulate the private snapshot file read and hot cache. A ready-made report must not read individual source files.
 const hotCache = new Map();
 context.CacheService.getScriptCache = () => ({ get: key => hotCache.get(key) || null, put: (key, value) => hotCache.set(key, value) });
+const blob = input => { const bytes = Buffer.from(input); return { getBytes: () => bytes, getDataAsString: () => bytes.toString('utf8') }; };
+Object.assign(context.Utilities, { newBlob: blob, gzip: value => blob(zlib.gzipSync(value.getBytes())), ungzip: value => blob(zlib.gunzipSync(value.getBytes())), base64Encode: bytes => Buffer.from(bytes).toString('base64'), base64Decode: value => Buffer.from(value, 'base64') });
 let directSnapshotReads = 0;
 context.archiveDriveFile_ = metadata => {
   directSnapshotReads++;
@@ -320,6 +331,7 @@ context.archiveDriveFile_ = metadata => {
 context.refreshDashboardSnapshots();
 const savedManifest = JSON.parse(props.get(context.DASHBOARD_SNAPSHOT_KEY_));
 assert.equal(typeof savedManifest.file, 'string');
+assert.match(hotCache.get(context.dashboardCacheKey_(savedManifest.generation)), /^gz:/, 'The hot snapshot is compressed');
 const originalLoadInputs = context.dashboardLoadInputs_;
 context.dashboardLoadInputs_ = () => { throw new Error('Ready-made snapshots must not aggregate raw files'); };
 assert.equal(context.getDashboardData(28).range.days, 28);

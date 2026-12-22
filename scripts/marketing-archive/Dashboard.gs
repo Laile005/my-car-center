@@ -3,7 +3,7 @@ var DASHBOARD_OBSERVATIONS_ = 'ai_observations.json';
 var DASHBOARD_BING_ = 'bing_ai_snapshots.csv';
 var DASHBOARD_BING_HEADERS_ = ['start', 'end', 'citations', 'avgDailyCitedPages', 'note'];
 var DASHBOARD_PERIODS_ = [7, 28, 90];
-var DASHBOARD_SNAPSHOT_KEY_ = 'DASHBOARD_SNAPSHOT_MANIFEST_V2';
+var DASHBOARD_SNAPSHOT_KEY_ = 'DASHBOARD_SNAPSHOT_MANIFEST_V3';
 var DASHBOARD_SAMPLE_LIMIT_ = 1000;
 var DASHBOARD_HIGH_INTENT_ = ['phone_dial', 'directions_click', 'goo_net_click', 'used_car_consultation_click', 'new_car_consultation_click', 'indeed_apply_click', 'recruit_form_submit_success'];
 var DASHBOARD_ACTION_START_ = { directions_click: '2026-11-09', used_car_consultation_click: '2026-10-04', new_car_consultation_click: '2026-10-04' };
@@ -39,17 +39,34 @@ function getDashboardBundle() {
   return dashboardReadBundle_() || dashboardPackBundle_(dashboardLoadInputs_());
 }
 
+function getDashboardBrief(days) {
+  var data = getDashboardData(days || 28);
+  return data.analysisBrief || dashboardAnalysisBrief_(data);
+}
+
 function dashboardInlineJson_(data) {
   return JSON.stringify(data || null).replace(/[<>&\u2028\u2029]/g, function(ch) {
     return '\\u' + ('0000' + ch.charCodeAt(0).toString(16)).slice(-4);
   });
 }
 
-function dashboardCacheKey_(generation) { return 'dashboard-v2:' + generation; }
+function dashboardCacheKey_(generation) { return 'dashboard-v3:' + generation; }
 
 function dashboardCachePut_(key, content) {
-  try { CacheService.getScriptCache().put(key, content, 21600); }
+  try {
+    var packed = content;
+    if (typeof Utilities.gzip === 'function') packed = 'gz:' + Utilities.base64Encode(Utilities.gzip(Utilities.newBlob(content, 'application/json')).getBytes());
+    CacheService.getScriptCache().put(key, packed, 21600);
+  }
   catch (error) { /* The persistent snapshot remains available on a cache miss or size limit. */ }
+}
+
+function dashboardCacheGet_(key) {
+  try {
+    var packed = CacheService.getScriptCache().get(key);
+    if (packed && packed.indexOf('gz:') === 0) return Utilities.ungzip(Utilities.newBlob(Utilities.base64Decode(packed.slice(3)), 'application/gzip')).getDataAsString('UTF-8');
+    return packed;
+  } catch (error) { return null; }
 }
 
 function dashboardReadBundle_() {
@@ -57,8 +74,7 @@ function dashboardReadBundle_() {
     var manifest = JSON.parse(PropertiesService.getScriptProperties().getProperty(DASHBOARD_SNAPSHOT_KEY_) || 'null');
     if (!manifest || !manifest.generation || !manifest.file) return null;
     var cacheKey = dashboardCacheKey_(manifest.generation);
-    var content = null;
-    try { content = CacheService.getScriptCache().get(cacheKey); } catch (error) { /* Use Drive. */ }
+    var content = dashboardCacheGet_(cacheKey);
     if (!content) {
       content = archiveDriveFile_({ id: manifest.file }).getBlob().getDataAsString('UTF-8');
       dashboardCachePut_(cacheKey, content);
@@ -74,6 +90,7 @@ function dashboardReadBundle_() {
       if (Date.now() - Date.parse(data.generatedAt) > 36 * 3600000) {
         data.findings.unshift({ title: 'レポート更新の遅延', detail: '前回生成済みのレポートを表示しています。最新データの取得状況は未確認です。', severity: 'attention' });
         data.sourceStatus.forEach(function(source) { if (source.status === 'ok') source.status = 'partial'; });
+        data.analysisBrief = '注意: 前回の生成から36時間以上経過。最新の取得状況は未確認です。\n' + (data.analysisBrief || '');
       }
     });
     return bundle;
@@ -87,7 +104,7 @@ function dashboardReadSnapshot_(days) {
 
 function dashboardPackBundle_(input) {
   var bundle = { shared: {}, periods: {} };
-  var sharedKeys = ['observations', 'bingSnapshots', 'clarity'];
+  var sharedKeys = ['observations', 'bingSnapshots', 'clarity', 'clarityDetails', 'clarityDevices', 'clarityNote', 'competitive', 'competitorNames', 'changes', 'history', 'impacts'];
   DASHBOARD_PERIODS_.forEach(function(days) {
     var data = dashboardBuildData_(days, null, input);
     sharedKeys.forEach(function(key) {
@@ -132,7 +149,7 @@ function dashboardLoadInputs_() {
   var today = archiveDate_(now, ARCHIVE_ZONE);
   var exports = null;
   try { exports = dashboardExports_(); } catch (error) { /* Missing or inaccessible archive. */ }
-  return {
+  var input = {
     now: now, today: today, archiveAvailable: !!exports,
     ga: dashboardCsv_(exports, 'ga4_daily.csv', ['date'], ['sessions', 'screenPageViews']),
     web: dashboardCsv_(exports, 'gsc_daily.csv', ['date'], ['clicks', 'impressions']),
@@ -147,8 +164,12 @@ function dashboardLoadInputs_() {
     observationStore: dashboardManualRead_(exports, DASHBOARD_OBSERVATIONS_, dashboardObservation_, today, false),
     bingStore: dashboardManualRead_(exports, DASHBOARD_BING_, dashboardBingSnapshot_, today, true),
     clarityRaw: dashboardRaw_('CLARITY', '_clarity_channel_1d.json', today),
-    crawlerRaw: dashboardRaw_('CRAWLERS', '_crawlers_observations.json', today)
+    crawlerRaw: dashboardRaw_('CRAWLERS', '_crawlers_observations.json', today),
+    insight: typeof dashboardInsightInputs_ === 'function' ? dashboardInsightInputs_(exports, today) : null,
+    historyStore: typeof dashboardHistoryInput_ === 'function' ? dashboardHistoryInput_(exports, today) : null
   };
+  if (typeof dashboardHistory_ === 'function') input.historyComputed = dashboardHistory_(input);
+  return input;
 }
 
 function dashboardBuildData_(days, periodEnd, input) {
@@ -308,9 +329,56 @@ function dashboardBuildData_(days, periodEnd, input) {
     finding('Bing AI Performanceの実測', latestBing.start + '〜' + latestBing.end + 'の管理画面で引用' + latestBing.citations + '回。対象範囲の実測で、全AIサービスの引用回数ではありません。他期間とは合算しません。', 'info');
   }
 
-  return { generatedAt: now.toISOString(), range: { start: start, end: end, previousStart: previousStart, previousEnd: previousEnd, days: days }, kpis: kpis,
+  var extra = typeof dashboardInsights_ === 'function' ? dashboardInsights_(input, current, previous) : {};
+  var history = input.historyComputed || {};
+  findings = findings.concat(extra.insightFindings || []);
+  status = status.concat(extra.insightStatus || []);
+  if (history.historyStatus) status.push(history.historyStatus);
+  var result = { generatedAt: now.toISOString(), range: { start: start, end: end, previousStart: previousStart, previousEnd: previousEnd, days: days }, kpis: kpis,
     series: current.map(function(day) { return { date: day, sessions: gaDay(day), searchImpressions: webDay(day), searchClicks: dashboardDaily_(web, day, 'clicks'), googleAiImpressions: dashboardDaily_(ai, day, 'impressions'), googleAiClicks: dashboardDaily_(ai, day, 'clicks') }; }),
-    aiSources: aiSources, actionGroups: actionGroups, pages: pages, findings: findings, sourceStatus: status, observations: observations, bingSnapshots: bingSnapshots, clarity: auxiliary.clarity, crawlers: auxiliary.crawlers };
+    aiSources: aiSources, actionGroups: actionGroups, pages: pages, findings: findings, sourceStatus: status, observations: observations, bingSnapshots: bingSnapshots, clarity: auxiliary.clarity, crawlers: auxiliary.crawlers,
+    queries: extra.queries || [], intentGroups: extra.intentGroups || [], queryPages: extra.queryPages || [], searchNote: extra.searchNote || '', clarityDetails: extra.clarityDetails || [], clarityDevices: extra.clarityDevices || [], clarityNote: extra.clarityNote || '', competitive: extra.competitive || [], competitorNames: extra.competitorNames || [], changes: extra.changes || [], history: history.history || [], impacts: history.impacts || [] };
+  result.analysisBrief = dashboardAnalysisBrief_(result);
+  return result;
+}
+
+function dashboardAnalysisBrief_(data) {
+  var range = data.range;
+  var lines = ['山本マイカー 集客分析・判断用要約', '対象 ' + range.start + '〜' + range.end + ' / 前期 ' + range.previousStart + '〜' + range.previousEnd, '生成 ' + data.generatedAt];
+  var num = function(value) { return typeof value === 'number' && isFinite(value) ? String(value) : '不明'; };
+  var short = function(value, max) { return String(value || '').replace(/\s+/g, ' ').slice(0, max || 100); };
+  var ordered = function(rows, key) { return (rows || []).slice().sort(function(a, b) { return (Number(b[key]) || 0) - (Number(a[key]) || 0); }); };
+  lines.push('【主要実績】');
+  (data.kpis || []).forEach(function(row) {
+    lines.push(row.label + ': ' + (row.value === null && row.observed !== null ? num(row.observed) + '（取得分）' : num(row.value)) + ' / 前期 ' + num(row.previous));
+  });
+  var actions = (data.actionGroups || []).filter(function(row) { return row.count > 0 || row.previous > 0; });
+  lines.push('サイト内行動: ' + (actions.length ? actions.map(function(row) { return row.label + ' ' + num(row.count) + '/' + num(row.previous); }).join('、') : '実測・欠測の区別は詳細参照'));
+  lines.push('【検索意図】');
+  var intents = ordered(data.intentGroups, 'impressions').slice(0, 5);
+  lines.push(intents.length ? intents.map(function(row) { return row.label + ' ' + num(row.impressions) + '表示/' + num(row.clicks) + 'クリック（前期表示' + num(row.previousImpressions) + '）'; }).join('、') : '未取得');
+  ordered(data.queries, 'impressions').slice(0, 5).forEach(function(row) { lines.push('・' + short(row.query, 80) + ' ' + num(row.impressions) + '表示/' + num(row.clicks) + 'クリック、前期 ' + num(row.previousImpressions)); });
+  lines.push('【AI定点観測・競合】');
+  (data.competitive || []).slice(0, 8).forEach(function(row) { lines.push(short(row.platform, 40) + ' / ' + short(row.intent, 50) + ': 観測' + num(row.observations) + '、自社推薦' + num(row.recommended) + '、引用' + num(row.cited) + '、競合確認' + num(row.competitorsChecked)); });
+  var names = ordered(data.competitorNames, 'count').slice(0, 5);
+  lines.push(names.length ? '記録済みの競合: ' + names.map(function(row) { return short(row.name, 50) + ' ' + num(row.count) + '件'; }).join('、') : '競合名の具体記録は未取得。');
+  lines.push('【閲覧行動】Clarityの最新24時間（対象期間とは別・重複合算なし）');
+  var flagged = (data.clarityDetails || []).filter(function(row) { return row.deadClicks > 0 || row.rageClicks > 0 || row.quickBacks > 0 || row.scriptErrors > 0; }).slice(0, 5);
+  lines.push(flagged.length ? flagged.map(function(row) { return short(row.path, 100) + ': dead ' + num(row.deadClicks) + ' / rage ' + num(row.rageClicks) + ' / quickback ' + num(row.quickBacks) + ' / error ' + num(row.scriptErrors); }).join('、') : '集計上の要確認行動の返却なし、または未取得。場所・原因は録画等で要確認。');
+  lines.push('【対応・検証履歴】');
+  (data.history || []).slice(0, 7).forEach(function(row) {
+    lines.push(row.date + ' ' + short(row.title, 90) + ' [' + row.status + '] ' + (row.reviewDate ? '検証予定 ' + row.reviewDate : '') + ' / ' + short(row.outcome || row.action || row.evidence, 110));
+  });
+  (data.impacts || []).slice(0, 4).forEach(function(row) {
+    var side = function(value, observed) { return value === null && typeof observed === 'number' ? num(observed) + '（取得分・増減比較不可）' : num(value); };
+    lines.push('比較 ' + short(row.title, 80) + ' (' + row.status + '): ' + (row.rows || []).slice(0, 4).map(function(metric) { return metric.label + ' ' + side(metric.before, metric.beforeObserved) + '→' + side(metric.after, metric.afterObserved); }).join('、'));
+  });
+  lines.push('【今回の確認事項】');
+  (data.findings || []).filter(function(row) { return row.severity === 'attention'; }).slice(0, 4).forEach(function(row) { lines.push(short(row.title, 80) + ': ' + short(row.detail, 130)); });
+  var unavailable = (data.sourceStatus || []).filter(function(row) { return row.status !== 'ok'; }).map(function(row) { return row.name + '(' + row.status + ')'; });
+  lines.push('取得状態: ' + (unavailable.length ? unavailable.join('、') : '取得済み'));
+  lines.push('注意: 検索語・競合は観測サンプル、AI表示はWeb検索の内数、クリック・イベントは通話成立・来店・受注ではない。前後比較に季節・再クロール・他施策の影響があり、効果の因果関係は未確定。');
+  return lines.join('\n');
 }
 
 function dashboardRaw_(key, suffix, today) {
@@ -546,7 +614,8 @@ function saveAiObservation(input) { return dashboardManualSave_(input, DASHBOARD
 function saveBingAiSnapshot(input) { return dashboardManualSave_(input, DASHBOARD_BING_, dashboardBingSnapshot_, true); }
 
 function dashboardSensitive_(value) {
-  return /[\w.+-]+@[\w.-]+\.[a-z]{2,}|(?:\+?\d[\d() .-]{7,}\d)|(?:-----BEGIN|\bBearer\s+\S+|\b(?:access[_ -]?token|refresh[_ -]?token|private[_ -]?key|client[_ -]?secret|password)\s*[:=])|(?:drive|docs)\.google\.com|script\.google\.com/i.test(value);
+  var text = String(value).replace(/\b\d{4}-\d{2}-\d{2}\b/g, '');
+  return /[\w.+-]+@[\w.-]+\.[a-z]{2,}|(?:\+?\d[\d() .-]{7,}\d)|(?:-----BEGIN|\bBearer\s+\S+|\b(?:access[_ -]?token|refresh[_ -]?token|private[_ -]?key|client[_ -]?secret|password)\s*[:=])|(?:drive|docs)\.google\.com|script\.google\.com/i.test(text);
 }
 
 function dashboardText_(value, limit, required) {
@@ -575,7 +644,12 @@ function dashboardObservation_(input, today) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('観測データが不正です。');
   var date = dashboardDate_(input.date);
   if (!date || date > today) throw new Error('観測日を有効な過去または本日の日付で指定してください。');
-  return { date: date, platform: dashboardText_(input.platform, 80, true), prompt: dashboardText_(input.prompt, 1000, true), recommended: dashboardBoolean_(input.recommended), cited: dashboardBoolean_(input.cited), url: dashboardUrl_(input.url), note: dashboardText_(input.note, 1000, false) };
+  var competitors = input.competitors == null ? null : input.competitors;
+  if (competitors !== null) {
+    if (!Array.isArray(competitors) || competitors.length > 15) throw new Error('競合名は15件以内で入力してください。');
+    competitors = competitors.map(function(name) { return dashboardText_(name, 150, true); }).filter(function(name, i, all) { return all.indexOf(name) === i; });
+  }
+  return { date: date, platform: dashboardText_(input.platform, 80, true), prompt: dashboardText_(input.prompt, 1000, true), recommended: dashboardBoolean_(input.recommended), cited: dashboardBoolean_(input.cited), url: dashboardUrl_(input.url), note: dashboardText_(input.note, 1000, false), intent: dashboardText_(input.intent, 80, false), competitors: competitors, context: dashboardText_(input.context, 600, false) };
 }
 
 function dashboardBingSnapshot_(input, today) {
