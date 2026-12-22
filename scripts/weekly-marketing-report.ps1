@@ -553,9 +553,10 @@ $gaChannels = $null
 $gaPages = $null
 $gaSources = $null
 $gaAiJourneys = $null
+$gaAiActions = $null
 $crawlerReport = $null
 $crawlerStatus = 'Not configured; this does not mean zero crawler visits.'
-$aiSourcePattern = '^(openai|chatgpt|perplexity|claude|gemini|copilot|poe|([a-z0-9-]+\.)*(chatgpt\.com|chat\.openai\.com|perplexity\.ai|claude\.ai|gemini\.google\.com|copilot\.microsoft\.com|poe\.com)) / .*$'
+$aiSourcePattern = '^((openai|chatgpt|perplexity|claude|gemini|copilot|poe|deepseek|grok|mistral|you\.com|([a-z0-9-]+\.)*(chatgpt\.com|chat\.openai\.com|perplexity\.ai|claude\.ai|gemini\.google\.com|copilot\.microsoft\.com|poe\.com|deepseek\.com|grok\.com|chat\.mistral\.ai)) / .*|.+ / ai-assistant)$'
 $gaEvents = $null
 $gaInquiryActions = $null
 $gaPurchaseJourneys = $null
@@ -670,6 +671,25 @@ try {
 }
 catch {
   $issues.Add(("GA4 AI acquisition: {0}" -f $_.Exception.Message))
+}
+
+try {
+  if ($gaHeaders) {
+    $gaAiActions = Invoke-JsonApi -Uri $gaBase -Method 'Post' -Headers $gaHeaders -Body @{
+      dateRanges = @($gaDateRange)
+      dimensions = @(@{ name = 'sessionSourceMedium' }, @{ name = 'eventName' }, @{ name = 'pagePath' })
+      metrics = @(@{ name = 'eventCount' })
+      dimensionFilter = @{ andGroup = @{ expressions = @(
+        @{ filter = @{ fieldName = 'sessionSourceMedium'; stringFilter = @{ matchType = 'FULL_REGEXP'; value = $aiSourcePattern; caseSensitive = $false } } },
+        @{ filter = @{ fieldName = 'eventName'; inListFilter = @{ values = @('phone_dial', 'directions_click', 'goo_net_click', 'used_car_consultation_click', 'new_car_consultation_click', 'indeed_apply_click', 'recruit_form_submit_success') } } }
+      ) } }
+      orderBys = @(@{ metric = @{ metricName = 'eventCount' }; desc = $true })
+      limit = 1000
+    }
+  }
+}
+catch {
+  $issues.Add(("GA4 AI-attributed actions: {0}" -f $_.Exception.Message))
 }
 
 try {
@@ -808,6 +828,7 @@ catch {
   gaPages = $gaPages
   gaSources = $gaSources
   gaAiJourneys = $gaAiJourneys
+  gaAiActions = $gaAiActions
   crawlerReport = $crawlerReport
   gaEvents = $gaEvents
   gaInquiryActions = $gaInquiryActions
@@ -880,6 +901,13 @@ $aiJourneyRows = @()
 if ($gaAiJourneys -and $gaAiJourneys.rows) {
   $aiJourneyRows = @($gaAiJourneys.rows | ForEach-Object {
     ,@($_.dimensionValues[0].value, $_.dimensionValues[1].value, $_.dimensionValues[2].value, $_.metricValues[0].value, $_.metricValues[1].value)
+  })
+}
+
+$aiActionRows = @()
+if ($gaAiActions -and $gaAiActions.rows) {
+  $aiActionRows = @($gaAiActions.rows | ForEach-Object {
+    ,@($_.dimensionValues[0].value, $_.dimensionValues[1].value, $_.dimensionValues[2].value, $_.metricValues[0].value)
   })
 }
 $crawlerRows = @()
@@ -961,11 +989,15 @@ Write-Section -Lines $lines -Title 'Overview' -Body (Build-MarkdownTable -Header
 Write-Section -Lines $lines -Title 'Channel mix' -Body (Build-MarkdownTable -Headers @('Channel', 'Sessions', 'Active users', 'Page views') -Rows $channelRows)
 Write-Section -Lines $lines -Title 'Top pages' -Body (Build-MarkdownTable -Headers @('Page', 'Page views', 'Active users', 'Sessions') -Rows $pageRows)
 Write-Section -Lines $lines -Title 'Identifiable AI referrals' -Body (Build-MarkdownTable -Headers @('GA4 session source / medium', 'Sessions') -Rows $aiReferralRows)
-$lines.Add('Known referring domains only; AI answers without a click and unidentifiable referrals are not included.')
+$lines.Add('Recognizable AI source names/domains or the GA4 ai-assistant medium; AI answers without a click and unidentifiable referrals are not included. Google Search AI features are not isolated by this GA4 medium.')
 $lines.Add('These sessions are a subset of the GA4 overview, not additional users. GA4 traffic is not a verified count of humans.')
 $lines.Add('Session attribution and llm_referral_visit have different definitions and can differ. Compare the same dates before diagnosing a tracking fault.')
 $lines.Add('')
 Write-Section -Lines $lines -Title 'AI-referral dates and landing pages' -Body (Build-MarkdownTable -Headers @('Date', 'Source / medium', 'Landing page', 'Sessions', 'Page views') -Rows $aiJourneyRows)
+Write-Section -Lines $lines -Title 'AI-attributed site actions' -Body (Build-MarkdownTable -Headers @('Source / medium', 'Action', 'Page', 'Events') -Rows $aiActionRows)
+$lines.Add('These are event counts attributed to an identifiable AI-origin session; they are neither unique people, completed inquiries nor confirmed sales. One action can generate more than one event. Missing/failed reports are not zero; see Notes and raw API metadata.')
+$lines.Add('Bing AI Performance citations are a separate official webmasters UI metric. No verified public API for this report is used. ChatGPT/Gemini app-wide publisher citation or recommendation totals are not available; use verified referral counts and clearly labeled fixed-prompt samples instead.')
+$lines.Add('')
 Write-Section -Lines $lines -Title 'Crawler page-day observations (separate from GA4)' -Body (Build-MarkdownTable -Headers @('JST date', 'Declared agent', 'Purpose', 'Page') -Rows $crawlerRows)
 $lines.Add($crawlerStatus)
 $lines.Add('Collection begins with the September 28, 2026 release; earlier dates are unobserved, not zero. One row per day/agent/page, not request counts or people. Self-declared agents are not IP-verified; fetching does not prove an AI answer cited the page. Tests are excluded. At most 100 rows shown; full observations are in raw JSON.')

@@ -1,6 +1,6 @@
 # Cloud Marketing Archive
 
-Private standalone Google Apps Script. This is separate from the public website and the recruitment form. No web-app deployment or public endpoint is needed.
+Private standalone Google Apps Script. This is separate from the public website and the recruitment form. The optional reporting web app is accessible only to the project owner; the collection does not require a public endpoint.
 
 ## Runtime
 
@@ -10,6 +10,7 @@ Private standalone Google Apps Script. This is separate from the public website 
 - `runClarityRecovery`: temporary one-shot retry after this job's rolling API budget frees up. It removes only its own trigger. Repeated quota failures do not create duplicate timers.
 - `backfillArchiveHistory`: optional manual acceleration, up to three 28-day chunks per run. The fixed backfill endpoint prevents an endless moving queue.
 - `backfillGenerativeAiHistory`: one-time AI-only history from 2026-07-01 to three days before the first invocation, up to six 28-day chunks per run. Repeat only until `complete`; it resumes at its own saved cursor without re-running other sources.
+- `backfillActionSourcesHistory`: one-time attribution history, up to six 28-day chunks per run with an independent fixed endpoint. Subsequent recovery runs continue an initialized incomplete history.
 - `archiveStatus`: safe status only; never prints credentials.
 
 Google determines the exact minute inside the trigger hour. These are cloud triggers, not Codex desktop automations, and do not depend on a running PC. Trigger failures use Google's normal failure notifications; no new email recipient or public webhook is added.
@@ -52,6 +53,23 @@ Source snapshots use compact JSON to limit Drive growth without changing the sch
 
 GA4 refreshes the prior seven days; property timezone and thresholding metadata remain in the JSON. Day-level users are not additive into monthly unique users. Source/page/user rows must not be summed as if they were disjoint people. Queries/landing-page URL parameters are not requested; URL values in Clarity snapshots are stripped of query and fragment. No user ID, IP, recording, or cookies are added.
 
+The `GA4_ACTION_SOURCES` job records event counts by date, event, session source/medium and page in `ga4_action_sources.csv`; `ga4_action_sources_coverage.csv` marks successful retrieval dates. It runs independently of the original GA4 datasets and rejects capped, sampled, or thresholded results rather than overwriting complete exports. A failed attribution report does not erase prior history. The source breakdown describes attributed actions, not verified people, actual calls, store visits or sales. Instrumentation start dates must be considered separately from API coverage.
+
+## Private Reporting Dashboard
+
+Install `Dashboard.gs` and `Dashboard.html` alongside the archive source. Create or update a versioned Apps Script web app with **execute as the owner** and **access: Only myself**. Never choose anyone, anonymous users or broad organization access. The existing credentials and Drive folder remain private. The web app reads archive exports, not live analytics APIs, and provides 7-, 28- and 90-day evidence-based comparisons. No paid AI API, public tracking endpoint or new recurring cloud service is introduced.
+
+The existing daily/recovery triggers also save one private JSON summary per completed week (Monday–Sunday) and month (calendar month), with a four-day stabilization lag. The comparison window uses the same number of immediately preceding days. Snapshots live in the archive's `reports` folder and are neither a public report nor an additional recurring API request. Unavailable dates and source limitations remain in the report; the dashboard can also recompute current rolling windows after later corrections.
+
+AI evidence has four separate meanings:
+
+- Google Search generative AI impressions/clicks: actual site-level Search Console counts, a subset of total Web Search numbers.
+- Recognizable AI session referrals and attributed site actions: GA4 source/medium or the GA4 AI Assistant medium, not a count of recommendations or humans. Google Search AI traffic is not separately identifiable through that GA4 medium.
+- Bing AI Performance: use the official Webmaster Tools UI to record bounded citation-count snapshots when available; no documented public API for this AI report is assumed. Overlapping snapshots must not be summed.
+- Fixed-prompt observations in individual AI products: a dated sample of visible recommendations/citations, not a global rate or a comprehensive count. ChatGPT and the Gemini app do not have verified general site-owner aggregate citation/recommendation APIs.
+
+Reference: [GA4 default channel group](https://support.google.com/analytics/answer/9756891), [Search Console generative AI](https://support.google.com/webmasters/answer/16984139), [Bing AI Performance](https://www.bing.com/webmasters/help/?topicid=9f8e7d6c), [ChatGPT web search](https://help.openai.com/en/articles/9237897-searching-the-web-with-chatgpt).
+
 Search Console fetches final Web Search data for ten dates ending three days ago, in Pacific time. API omissions/anonymization remain possible despite pagination; query totals need not equal the unfiltered total. CTR and average rank are not additive. Missing date rows do not establish zero activity. Backfill is a new observation of the old period, not the originally reported value at that historical time.
 
 ### Search Generative AI (2026-12-09)
@@ -79,7 +97,7 @@ Run `node scripts/verify-marketing-archive.cjs` with the verified Node runtime. 
 
 Publish `Code.gs` and `appsscript.json` only into the dedicated private Apps Script project, configure its private properties, and run `installArchive` once. Verify that the first run has no failed sources, that CSV files exist, and that the trigger screen lists both clock handlers. Re-running installation does not duplicate triggers. Run `backfillArchiveHistory` until its cursor passes the fixed endpoint, or let the daily recovery job finish it. Verify the native failure notification settings in the owner's trigger UI.
 
-There is no website content change or Netlify function deployment in this feature. Keep local credentials outside the site's publish root.
+The dashboard is deployed to the existing private Apps Script project, not to the public Netlify website. Keep local credentials, live reports, customer data, and the private deployment receipt outside the site's publish root.
 
 Official references checked 2026-11-09:
 

@@ -29,7 +29,7 @@ function runClarityRecovery() {
 
 function archiveStatus() {
   var p = PropertiesService.getScriptProperties();
-  var keys = ['ARCHIVE_FOLDER_ID', 'LAST_SUCCESS_GA4', 'LAST_SUCCESS_GSC', 'LAST_SUCCESS_GSC_AI', 'LAST_SUCCESS_CLARITY', 'LAST_SUCCESS_CRAWLERS', 'LAST_SUCCESS_CHANGES', 'BACKFILL_CURSOR', 'GSC_AI_BACKFILL_STATE', 'LAST_RUN_STATUS', 'CLARITY_RETRY_AT'];
+  var keys = ['ARCHIVE_FOLDER_ID', 'LAST_SUCCESS_GA4', 'LAST_SUCCESS_GA4_ACTION_SOURCES', 'LAST_SUCCESS_GSC', 'LAST_SUCCESS_GSC_AI', 'LAST_SUCCESS_CLARITY', 'LAST_SUCCESS_CRAWLERS', 'LAST_SUCCESS_CHANGES', 'BACKFILL_CURSOR', 'GSC_AI_BACKFILL_STATE', 'GA4_ACTION_SOURCES_BACKFILL_STATE', 'LAST_RUN_STATUS', 'CLARITY_RETRY_AT'];
   var result = { triggers: archiveTriggerStatus_() };
   keys.forEach(function(k) { result[k] = p.getProperty(k); });
   console.log(JSON.stringify(result));
@@ -79,6 +79,7 @@ function archiveReadme_() {
     'legacy: 以前PCに保存した記録。期間不明の値を日次データとして混ぜないでください。\n\n' +
     'GA4は直近7日を再取得。Search Consoleは確定データを対象に直近10日（3日前まで）を再取得。履歴補完は2026年7月以降を月単位で処理します。\n' +
     'GA4の日別ユーザー数を足しても月間のユニーク人数にはなりません。CTR・平均順位等はそのまま平均しないでください。\n' +
+    'ga4_action_sourcesは訪問元別のイベント数で、実相談・受注やユニーク人数ではありません。対応するcoverageは取得完了日だけを記載します。\n' +
     'Clarityは直近24時間の移動窓。遅延・欠測時は72時間の補助記録も保存します。暦日ではなく取得時刻と対象時間で比較し、重なった窓を合算しないでください。APIは1000行上限・ページ送り不可のため完全な全件とは限りません。録画・ヒートマップの動画等は保存しません。\n' +
     'Search Consoleのクエリーは匿名化等で全件取得できるわけではありません。API行上限・ページ送り状態もJSONに保存します。\n' +
     'gsc_aiはWeb検索全体の内数です。通常のgscに加算しないでください。AI専用の日別・ページ別は確定値のみで、検索語・平均順位はありません。欠損はゼロとみなしません。\n' +
@@ -104,7 +105,8 @@ function runArchive_(recovery) {
       { name: 'CLARITY', run: function() { archiveClarity_(context); } },
       { name: 'CRAWLERS', run: function() { archiveCrawlers_(context); } },
       { name: 'CHANGES', run: function() { archiveChanges_(context); } },
-      { name: 'GSC_AI', run: function() { archiveGscAi_(context, archiveShift_(day, -12), archiveShift_(day, -3)); } }
+      { name: 'GSC_AI', run: function() { archiveGscAi_(context, archiveShift_(day, -12), archiveShift_(day, -3)); } },
+      { name: 'GA4_ACTION_SOURCES', run: function() { archiveGaActionSources_(context, archiveShift_(day, -7), archiveShift_(day, -1)); } }
     ];
     jobs.forEach(function(job) {
       if (recovery && (p.getProperty('LAST_SUCCESS_' + job.name) || '').slice(0, 10) === day) return;
@@ -114,6 +116,14 @@ function runArchive_(recovery) {
     if (recovery && Date.now() - start.getTime() < 120000) {
       try { archiveBackfillChunk_(context); }
       catch (error) { context.failures.push({ source: 'BACKFILL', error: archiveSafeError_(error), at: new Date().toISOString() }); }
+    }
+    if (recovery && Date.now() - start.getTime() < 120000 && p.getProperty('GA4_ACTION_SOURCES_BACKFILL_STATE')) {
+      try { archiveActionSourcesBackfillChunk_(context); }
+      catch (error) { context.failures.push({ source: 'GA4_ACTION_SOURCES_BACKFILL', error: archiveSafeError_(error), at: new Date().toISOString() }); }
+    }
+    if (typeof getDashboardData === 'function' && Date.now() - start.getTime() < 180000) {
+      try { archiveDashboardReports_(context); }
+      catch (error) { context.failures.push({ source: 'DASHBOARD_REPORTS', error: archiveSafeError_(error), at: new Date().toISOString() }); }
     }
     var hardFailures = context.failures.filter(function(f) { return !/^Local Clarity request budget reached; retry scheduled after /.test(f.error); });
     var result = { version: ARCHIVE_VERSION, runId: context.runId, startedAt: context.startedAt, finishedAt: new Date().toISOString(), timezone: ARCHIVE_ZONE, recovery: recovery, status: hardFailures.length ? 'partial-failure' : context.failures.length ? 'deferred' : 'success', captures: context.results, failures: context.failures, backfillCursor: p.getProperty('BACKFILL_CURSOR'), clarityRetryAt: p.getProperty('CLARITY_RETRY_AT') };
@@ -217,6 +227,76 @@ function archiveGa_(context, start, end) {
     var rows = (response.rows || []).map(function(row) { return row.dimensionValues.map(function(v) { return v.value; }).concat(row.metricValues.map(function(v) { return v.value; })); });
     archiveUpsertCsv_(context.root, 'ga4_' + d.name + '.csv', d.dimensions.concat(d.metrics), rows, d.dimensions.length, start, end, response.archiveComplete);
   });
+}
+
+function archiveGaActionSources_(context, start, end) {
+  var token = archiveGoogleToken_(context.config);
+  var url = 'https://analyticsdata.googleapis.com/v1beta/properties/' + encodeURIComponent(context.config.GA4_PROPERTY_ID) + ':runReport';
+  var dimensions = ['date', 'eventName', 'sessionSourceMedium', 'pagePath'];
+  var body = { dateRanges: [{ startDate: start, endDate: end }], dimensions: dimensions.map(function(n) { return { name: n }; }), metrics: [{ name: 'eventCount' }], limit: 10000, orderBys: dimensions.map(function(n) { return { dimension: { dimensionName: n } }; }), dimensionFilter: { filter: { fieldName: 'eventName', inListFilter: { values: ACTION_EVENTS } } } };
+  var response = archivePagedGa_(url, token, body);
+  var metadata = response.metadata || {};
+  archiveSave_(context, 'ga4', 'action_sources', { start: start, end: end, timezone: metadata.timeZone || 'property timezone (see API metadata)', state: 'recent data may be revised' }, response);
+  if (!response.archiveComplete || metadata.subjectToThresholding || metadata.dataLossFromOtherRow || (metadata.samplingMetadatas || []).length) throw new Error('GA4 action-source response incomplete or subject to reporting limits; existing exports retained');
+  var rows = (response.rows || []).map(function(row) { return row.dimensionValues.map(function(v) { return v.value; }).concat(row.metricValues.map(function(v) { return v.value; })); });
+  var coverage = [];
+  for (var day = start; day <= end; day = archiveShift_(day, 1)) coverage.push([day, '1']);
+  archiveUpsertCsv_(context.root, 'ga4_action_sources.csv', dimensions.concat(['eventCount']), rows, dimensions.length, start, end, true);
+  archiveUpsertCsv_(context.root, 'ga4_action_sources_coverage.csv', ['date', 'complete'], coverage, 1, start, end, true);
+}
+
+function archiveActionSourcesBackfillChunk_(context) {
+  var p = PropertiesService.getScriptProperties();
+  var key = 'GA4_ACTION_SOURCES_BACKFILL_STATE';
+  var state = JSON.parse(p.getProperty(key) || 'null');
+  if (!state) {
+    state = { cursor: context.config.BACKFILL_START, end: archiveShift_(context.day, -1) };
+    p.setProperty(key, JSON.stringify(state));
+  }
+  if (state.cursor > state.end) return state;
+  var end = archiveShift_(state.cursor, 27);
+  if (end > state.end) end = state.end;
+  var originalRunId = context.runId;
+  context.runId += '_action_backfill_' + state.cursor;
+  try { archiveGaActionSources_(context, state.cursor, end); }
+  finally { context.runId = originalRunId; }
+  state.cursor = archiveShift_(end, 1);
+  p.setProperty(key, JSON.stringify(state));
+  return state;
+}
+
+function archiveDashboardReports_(context) {
+  // Wait an extra day for final search metrics, and create one snapshot per period.
+  var cutoff = archiveShift_(context.day, -4);
+  var sunday = archiveShift_(cutoff, -new Date(cutoff + 'T12:00:00Z').getUTCDay());
+  var monthEnd = archiveShift_(cutoff.slice(0, 7) + '-01', -1);
+  var monthDays = Number(monthEnd.slice(-2));
+  var folder = archiveFolder_(context.root, 'reports');
+  [{ name: 'weekly-' + sunday + '.json', days: 7, end: sunday },
+    { name: 'monthly-' + monthEnd.slice(0, 7) + '.json', days: monthDays, end: monthEnd }].forEach(function(report) {
+    if (archiveFile_(folder, report.name)) return;
+    var data = getDashboardData(report.days, report.end);
+    archiveReplace_(folder, report.name, JSON.stringify(data, null, 2));
+  });
+}
+
+function backfillActionSourcesHistory() {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(1000)) throw new Error('Another archive is running');
+  try {
+    var config = archiveConfig_(true);
+    if (!config.ARCHIVE_FOLDER_ID) throw new Error('Existing archive folder is required');
+    var now = new Date();
+    var context = { root: archiveRoot_(config), config: config, runId: now.toISOString().replace(/[:.]/g, '-') + '_action_history_' + Utilities.getUuid().slice(0, 8), startedAt: now.toISOString(), day: archiveDate_(now, ARCHIVE_ZONE), results: [], failures: [] };
+    var state;
+    for (var i = 0; i < 6 && Date.now() - now.getTime() < 210000; i++) {
+      state = archiveActionSourcesBackfillChunk_(context);
+      if (state.cursor > state.end) break;
+    }
+    var result = { status: state && state.cursor > state.end ? 'complete' : 'pending', cursor: state && state.cursor, end: state && state.end, captures: context.results.length };
+    console.log(JSON.stringify(result));
+    return result;
+  } finally { lock.releaseLock(); }
 }
 
 function archivePagedGa_(url, token, body) {

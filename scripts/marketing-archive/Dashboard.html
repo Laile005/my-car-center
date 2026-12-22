@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex, nofollow">
+  <title>山本マイカー | Web分析レポート</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f5f6f8; --paper: #fff; --ink: #19252d; --muted: #52616d;
+      --line: #dce2e6; --soft: #eef2f4; --brand: #16675f; --brand-bg: #e5f3ef;
+      --blue: #315c92; --amber: #8a520e; --amber-bg: #fff1dc; --red: #9d3e36;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Kaku Gothic ProN", Meiryo, sans-serif;
+      font-size: 14px; line-height: 1.6; color: var(--ink); background: var(--bg);
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-width: 0; }
+    [hidden] { display: none !important; }
+    a { color: var(--brand); text-underline-offset: 3px; }
+    button, input, select, textarea { font: inherit; }
+    button, summary { cursor: pointer; }
+    button:disabled, fieldset:disabled { cursor: not-allowed; opacity: .65; }
+    :focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
+    h1, h2, h3, p { margin: 0; }
+    h1 { font-size: 23px; font-weight: 700; line-height: 1.35; }
+    h2 { font-size: 19px; line-height: 1.4; }
+    h3 { font-size: 15px; line-height: 1.5; }
+    .shell { width: min(100% - 48px, 1440px); margin-inline: auto; }
+    .masthead { background: var(--paper); border-bottom: 1px solid var(--line); }
+    .mast-row { min-height: 75px; display: flex; align-items: center; justify-content: space-between; gap: 20px; padding-block: 12px; }
+    .identity { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .mark { display: grid; place-items: center; flex: 0 0 42px; height: 42px; border-radius: 7px; color: white; background: var(--brand); }
+    .mark svg { width: 25px; height: 25px; }
+    .identity small { display: block; color: var(--muted); font-weight: 600; font-size: 12px; }
+    .header-right { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 12px; }
+    .private { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+    .private svg, .refresh svg { width: 16px; height: 16px; flex: none; }
+    .nav { display: flex; align-items: center; gap: 24px; overflow-x: auto; padding-block: 8px 10px; }
+    .nav a { font-size: 13px; font-weight: 600; color: var(--muted); text-decoration: none; white-space: nowrap; }
+    .nav a:hover { color: var(--brand); text-decoration: underline; }
+    main { padding-block: 24px 40px; }
+    .toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px 24px; margin-bottom: 16px; }
+    .range-title { font-size: 19px; font-weight: 700; overflow-wrap: anywhere; }
+    .range-meta, .muted, .subtle { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+    .range-meta { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 3px; }
+    .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .segments { display: flex; border: 1px solid #c9d2d7; border-radius: 6px; background: var(--paper); padding: 3px; gap: 2px; }
+    .segments button { min-width: 66px; min-height: 36px; padding: 6px 9px; border: 0; border-radius: 3px; color: var(--muted); background: transparent; font-weight: 600; }
+    .segments button[aria-pressed="true"] { background: var(--brand); color: #fff; }
+    .segments button[aria-pressed="false"]:hover { background: var(--soft); }
+    .refresh, .secondary { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 7px 12px; border: 1px solid #c9d2d7; border-radius: 6px; color: var(--ink); background: var(--paper); font-weight: 600; }
+    .refresh:hover, .secondary:hover { background: var(--soft); }
+    .primary { min-height: 44px; padding: 8px 18px; color: white; background: var(--brand); border: 1px solid var(--brand); border-radius: 5px; font-weight: 700; }
+    .primary:not(:disabled):hover { background: #10544d; }
+    .notice { padding: 11px 14px; margin-bottom: 18px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .notice[data-kind="error"] { border-color: #ecc5be; background: #fff2ef; color: var(--red); }
+    .notice[data-kind="loading"] { color: var(--brand); background: #edf6f4; }
+    section { margin-top: 30px; scroll-margin-top: 16px; min-width: 0; }
+    #overview { margin-top: 0; }
+    .section-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; margin-bottom: 12px; }
+    .section-head p { color: var(--muted); font-size: 12px; }
+    .surface { background: var(--paper); border: 1px solid var(--line); border-radius: 7px; min-width: 0; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 205px), 1fr)); gap: 12px; }
+    .kpi { padding: 15px 16px 13px; display: flex; flex-direction: column; gap: 8px; min-height: 148px; }
+    .kpi h3 { color: var(--muted); font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+    .value { display: flex; align-items: baseline; flex-wrap: wrap; gap: 3px 6px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+    .value strong { font-size: 30px; line-height: 1.15; font-weight: 700; }
+    .value strong.missing { font-size: 25px; color: var(--muted); }
+    .unit { font-size: 12px; color: var(--muted); }
+    .comparison { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 9px; }
+    .comparison > .muted { white-space: normal; }
+    .delta { font-size: 12px; font-weight: 650; font-variant-numeric: tabular-nums; color: var(--muted); overflow-wrap: anywhere; }
+    .delta.up { color: var(--blue); }
+    .delta.down { color: #745016; }
+    .kpi .subtle { margin-top: auto; padding-top: 5px; border-top: 1px solid var(--soft); }
+    .findings { display: grid; gap: 0; }
+    .finding { display: grid; grid-template-columns: 84px minmax(0, 1fr); align-items: start; gap: 14px; padding: 14px 16px; border-top: 1px solid var(--line); }
+    .finding:first-child { border-top: 0; }
+    .finding h3, .finding p { overflow-wrap: anywhere; }
+    .finding p { color: var(--muted); margin-top: 3px; white-space: pre-wrap; }
+    .badge { display: inline-flex; justify-content: center; align-items: center; align-self: start; width: fit-content; min-height: 25px; padding: 2px 8px; border-radius: 4px; font-size: 12px; font-weight: 650; background: var(--soft); color: var(--muted); white-space: nowrap; }
+    .badge.attention, .badge.partial { background: var(--amber-bg); color: var(--amber); }
+    .badge.positive, .badge.ok { background: var(--brand-bg); color: #13594c; }
+    .badge.manual { background: #e8eff9; color: #315c92; }
+    .chart-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    .chart-grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .chart { padding: 14px 16px 9px; min-width: 0; }
+    .chart-head { display: flex; align-items: baseline; justify-content: space-between; gap: 4px 12px; flex-wrap: wrap; }
+    .chart-head h3 { font-size: 14px; }
+    .chart svg { display: block; width: 100%; height: auto; max-height: 240px; margin-top: 8px; overflow: visible; }
+    .chart svg text { fill: var(--muted); font-family: inherit; font-size: 10px; font-variant-numeric: tabular-nums; }
+    .chart svg .grid { stroke: var(--line); stroke-width: 1; }
+    .chart .empty { min-height: 140px; display: grid; place-items: center; text-align: center; }
+    .chart-note { margin: 8px 0 0; color: var(--muted); font-size: 12px; }
+    .disclosure { margin-top: 12px; }
+    summary { color: var(--ink); padding: 11px 15px; font-weight: 650; }
+    summary:hover { color: var(--brand); }
+    details[open] > summary { border-bottom: 1px solid var(--line); }
+    .table-scroll { max-width: 100%; overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; text-align: left; font-size: 13px; }
+    caption { text-align: left; padding: 10px 14px; color: var(--muted); font-size: 12px; }
+    th, td { padding: 11px 14px; vertical-align: top; border-bottom: 1px solid var(--line); }
+    thead th { background: #f0f3f5; color: var(--muted); font-weight: 650; white-space: nowrap; }
+    tbody th { font-weight: 600; overflow-wrap: anywhere; }
+    tbody tr:last-child > * { border-bottom: 0; }
+    tbody tr:hover { background: #f8fafb; }
+    td { overflow-wrap: anywhere; }
+    .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .date { white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .path { min-width: 180px; max-width: 450px; overflow-wrap: anywhere; word-break: break-word; }
+    .wide-cell { min-width: 180px; max-width: 440px; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .empty { padding: 20px 16px; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+    .detail-head { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 6px 12px; margin: 22px 0 9px; }
+    .detail-head h3 { font-size: 15px; }
+    .boundary { margin: 12px 0; border-left: 3px solid #9eb5bf; padding: 9px 12px; background: #edf1f3; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+    .boundary strong { color: var(--ink); }
+    .sample-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 12px; }
+    .sample-stat { padding: 13px 15px; border-left: 1px solid var(--line); min-width: 0; }
+    .sample-stat:first-child { border-left: 0; }
+    .sample-stat .value { margin-top: 3px; }
+    .sample-stat .value strong { font-size: 23px; }
+    .form-wrap { padding: 16px; }
+    fieldset { padding: 0; margin: 0; border: 0; min-width: 0; }
+    .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px; }
+    .field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+    .field.full { grid-column: 1 / -1; }
+    label { font-size: 13px; font-weight: 650; }
+    label span { font-size: 11px; font-weight: 400; color: var(--muted); margin-left: 4px; }
+    input, select, textarea { width: 100%; min-width: 0; min-height: 44px; padding: 8px 10px; color: var(--ink); background: var(--paper); border: 1px solid #bac7cd; border-radius: 5px; }
+    textarea { min-height: 78px; resize: vertical; }
+    .form-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-top: 15px; }
+    .form-status { font-size: 13px; color: var(--brand); overflow-wrap: anywhere; flex: 1 1 180px; }
+    .form-status[data-kind="error"] { color: var(--red); }
+    .health-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-bottom: 12px; }
+    .health-summary .badge { padding-inline: 10px; }
+    .footer { margin-top: 26px; padding-top: 13px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+    @media (max-width: 900px) {
+      .chart-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .chart-grid:not(.two) .chart:last-child { grid-column: 1 / -1; }
+      .chart-grid:not(.two) .chart:last-child svg { max-height: 210px; }
+    }
+    @media (max-width: 600px) {
+      .shell { width: calc(100% - 28px); }
+      .mast-row { gap: 8px; min-height: 65px; flex-wrap: wrap; }
+      .mark { flex-basis: 35px; height: 35px; }
+      .mark svg { width: 21px; height: 21px; }
+      h1 { font-size: 19px; }
+      .nav { gap: 18px; }
+      main { padding-top: 17px; }
+      .toolbar { gap: 10px; }
+      .range-title { font-size: 17px; }
+      .controls { width: 100%; }
+      .segments { flex: 1; }
+      .segments button { flex: 1; min-width: 0; }
+      .refresh { padding-inline: 9px; }
+      .notice { align-items: flex-start; flex-wrap: wrap; }
+      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+      .kpi { padding: 12px; min-height: 142px; }
+      .value strong { font-size: 25px; }
+      section { margin-top: 25px; }
+      .chart-grid, .chart-grid.two { grid-template-columns: 1fr; }
+      .chart-grid:not(.two) .chart:last-child { grid-column: auto; }
+      .finding { grid-template-columns: 1fr; gap: 6px; padding: 12px; }
+      .sample-stat { padding: 10px 8px; }
+      .sample-stat .value strong { font-size: 20px; }
+      th, td { padding: 9px 11px; }
+      .fields { grid-template-columns: 1fr; }
+      .form-wrap { padding: 13px; }
+    }
+    @media (max-width: 350px) {
+      .kpi-grid, .sample-summary { grid-template-columns: 1fr; }
+      .sample-stat { border-left: 0; border-top: 1px solid var(--line); }
+      .sample-stat:first-child { border-top: 0; }
+    }
+  </style>
+</head>
+<body>
+  <header class="masthead">
+    <div class="shell mast-row">
+      <div class="identity">
+        <div class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 19h18M5 15l4-5 4 3 6-7M15 6h4v4"/></svg></div>
+        <div><small>山本マイカー</small><h1>Web分析レポート</h1></div>
+      </div>
+      <div class="header-right"><span class="private"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>オーナー用・非公開</span></div>
+    </div>
+    <nav class="shell nav" aria-label="レポート内ナビゲーション">
+      <a href="#overview">概要</a><a href="#trends">アクセス・検索</a><a href="#ai">AI検索・流入</a><a href="#bing">Bing AI</a><a href="#observations">定点観測</a><a href="#actions">行動</a><a href="#pages">ページ</a><a href="#health">取得状況</a>
+    </nav>
+  </header>
+
+  <main class="shell">
+    <div class="toolbar">
+      <div>
+        <div class="range-title" id="range-title">集計期間</div>
+        <div class="range-meta"><span id="previous-range">前期間：—</span><span id="generated">生成日時：—</span></div>
+      </div>
+      <div class="controls">
+        <div class="segments" role="group" aria-label="集計期間">
+          <button type="button" data-days="7" aria-pressed="false">7日間</button>
+          <button type="button" data-days="28" aria-pressed="true">28日間</button>
+          <button type="button" data-days="90" aria-pressed="false">90日間</button>
+        </div>
+        <button type="button" class="refresh" id="refresh" title="レポートを再取得"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M5.5 9a7 7 0 0 1 12-3L20 9M4 15l2.5 3a7 7 0 0 0 12-3"/></svg>更新</button>
+      </div>
+    </div>
+    <div id="load-notice" class="notice" data-kind="loading"><span id="load-message" role="status" aria-live="polite">レポートを読み込んでいます…</span><button type="button" class="secondary" id="retry" hidden>再試行</button></div>
+    <noscript><p class="notice">レポートの表示には JavaScript が必要です。</p></noscript>
+
+    <div id="report" hidden>
+      <section id="overview" aria-labelledby="overview-title">
+        <div class="section-head"><h2 id="overview-title">主要指標</h2><p>同じ日数の前期間との比較　/　— は未取得・不明</p></div>
+        <div id="kpis" class="kpi-grid"></div>
+      </section>
+
+      <section id="findings" aria-labelledby="findings-title">
+        <div class="section-head"><h2 id="findings-title">所見・優先確認事項</h2><p id="findings-summary"></p></div>
+        <div id="finding-list" class="surface findings"></div>
+      </section>
+
+      <section id="trends" aria-labelledby="trends-title">
+        <div class="section-head"><h2 id="trends-title">アクセス・検索の推移</h2><p>GA4 / Google Search Console</p></div>
+        <div id="web-charts" class="chart-grid"></div>
+        <p class="chart-note">各指標は独立した縦軸です。点・線のない日は未取得として扱い、ゼロとは区別します。</p>
+        <details class="surface disclosure"><summary>日別データ（全指標）</summary><div id="daily-table"></div></details>
+      </section>
+
+      <section id="ai" aria-labelledby="ai-title">
+        <div class="section-head"><h2 id="ai-title">AI検索・流入</h2><p>検索実績とサイト訪問を分けて計測</p></div>
+        <div class="detail-head"><h3>Google AI 検索実績</h3><span class="muted">Search Console / generative AI</span></div>
+        <div id="ai-charts" class="chart-grid two"></div>
+        <p class="boundary"><strong>Google AI は Web 検索全体の内数。</strong> Google AI の表示・クリックは検索側の実測値です。検索全体には加算せず、GA4 の訪問数や AI 全体の引用回数とも同一視しません。</p>
+        <div class="detail-head"><h3>AI サービスからの流入</h3><span class="muted">GA4 / 参照元別</span></div>
+        <div id="ai-sources" class="surface"></div>
+        <p class="chart-note">識別できた参照元からのサイト訪問です。AI 内での表示・推薦・引用の総数や、参照元不明の訪問は測定できません。</p>
+      </section>
+
+      <section id="bing" aria-labelledby="bing-title">
+        <div class="section-head"><h2 id="bing-title">Bing AI Performance</h2><a href="https://www.bing.com/webmasters/" target="_blank" rel="noopener noreferrer">Bing Webmaster Tools（公式） ↗</a></div>
+        <p class="boundary"><strong>公式 UI の手動転記。</strong> GA4 流入や定点観測とは別の実績です。各スナップショットは固有の集計期間を持つため、重複する期間を含め、合算・日割りは行いません。</p>
+        <div id="bing-table" class="surface"></div>
+        <details class="surface disclosure" id="bing-details">
+          <summary>Bing AI Performance のスナップショットを記録</summary>
+          <form id="bing-form" class="form-wrap">
+            <fieldset id="bing-fields">
+              <div class="fields">
+                <div class="field"><label for="bing-start">集計開始日 <span>必須</span></label><input id="bing-start" name="start" type="date" required></div>
+                <div class="field"><label for="bing-end">集計終了日 <span>必須</span></label><input id="bing-end" name="end" type="date" required></div>
+                <div class="field"><label for="bing-citations">引用数（Total Citations） <span>必須</span></label><input id="bing-citations" name="citations" type="number" min="0" step="1" inputmode="numeric" required></div>
+                <div class="field"><label for="bing-average">1日平均引用ページ数（Avg. Daily Cited Pages） <span>任意</span></label><input id="bing-average" name="avgDailyCitedPages" type="number" min="0" step="any" inputmode="decimal"></div>
+                <div class="field full"><label for="bing-note">メモ <span>任意</span></label><textarea id="bing-note" name="note" rows="2"></textarea></div>
+              </div>
+              <div class="form-foot"><button class="primary" type="submit">スナップショットを保存</button><span id="bing-form-status" class="form-status" role="status" aria-live="polite"></span></div>
+            </fieldset>
+          </form>
+        </details>
+      </section>
+
+      <section id="observations" aria-labelledby="observations-title">
+        <div class="section-head"><h2 id="observations-title">AI 定点観測</h2><span class="badge manual">手動サンプル</span></div>
+        <p class="boundary"><strong>AI 全体の推薦・引用数は取得不可。</strong> 以下は固定した質問に対する人手での確認記録です。サンプルの結果であり、一般の利用者に対する表示率・市場全体の推薦率を示すものではありません。</p>
+        <div id="sample-summary" class="surface sample-summary"></div>
+        <div id="observation-table" class="surface"></div>
+        <details class="surface disclosure" id="observation-details">
+          <summary>定点観測を記録</summary>
+          <form id="observation-form" class="form-wrap">
+            <fieldset id="observation-fields">
+              <div class="fields">
+                <div class="field"><label for="obs-date">観測日 <span>必須</span></label><input id="obs-date" name="date" type="date" required></div>
+                <div class="field"><label for="obs-platform">サービス <span>必須</span></label><input id="obs-platform" name="platform" list="platforms" required><datalist id="platforms"><option value="ChatGPT"><option value="Gemini"><option value="Google AI"><option value="Perplexity"><option value="Claude"><option value="Microsoft Copilot"><option value="Bing"></datalist></div>
+                <div class="field full"><label for="obs-prompt">固定プロンプト <span>必須</span></label><textarea id="obs-prompt" name="prompt" rows="3" required></textarea></div>
+                <div class="field"><label for="obs-recommended">山本マイカーの推薦</label><select id="obs-recommended" name="recommended"><option value="">未確認</option><option value="true">あり</option><option value="false">なし</option></select></div>
+                <div class="field"><label for="obs-cited">サイトの引用</label><select id="obs-cited" name="cited"><option value="">未確認</option><option value="true">あり</option><option value="false">なし</option></select></div>
+                <div class="field full"><label for="obs-url">引用 URL <span>任意</span></label><input id="obs-url" name="url" type="url" inputmode="url" autocomplete="off"></div>
+                <div class="field full"><label for="obs-note">メモ <span>任意</span></label><textarea id="obs-note" name="note" rows="2"></textarea></div>
+              </div>
+              <div class="form-foot"><button class="primary" type="submit">観測を保存</button><span id="observation-form-status" class="form-status" role="status" aria-live="polite"></span></div>
+            </fieldset>
+          </form>
+        </details>
+      </section>
+
+      <section id="actions" aria-labelledby="actions-title">
+        <div class="section-head"><h2 id="actions-title">ユーザーの行動</h2><p>GA4 / 計測イベント</p></div>
+        <div id="action-table" class="surface"></div>
+        <p class="chart-note">電話・地図・相談などのクリックや閲覧は行動の指標であり、実来店・成約・売上を示すものではありません。</p>
+      </section>
+
+      <section id="auxiliary" aria-labelledby="auxiliary-title">
+        <div class="section-head"><h2 id="auxiliary-title">閲覧品質・クローラー記録</h2><p>別々の観測指標</p></div>
+        <h3>Clarity：取得済み最新24時間</h3>
+        <div id="clarity-table" class="surface"></div>
+        <p class="chart-note">移動する24時間の窓です。GA4や他の取得日と合算しません。</p>
+        <h3>クローラー：ページ・日単位の観測</h3>
+        <div id="crawler-table" class="surface"></div>
+        <p class="chart-note">自己申告のエージェントを集計しています。AIによる推薦・引用回数や実際の人の訪問数とは異なります。</p>
+      </section>
+
+      <section id="pages" aria-labelledby="pages-title">
+        <div class="section-head"><h2 id="pages-title">ページ別実績</h2><p>閲覧・検索露出・クリック</p></div>
+        <div id="page-table" class="surface"></div>
+        <p class="chart-note">ページ単位とサイト全体の検索集計は異なる場合があります。ページ別の数値をサイト全体の合計として扱いません。</p>
+      </section>
+
+      <section id="health" aria-labelledby="health-title">
+        <div class="section-head"><h2 id="health-title">データ取得状況</h2><p>欠損・部分取得・手動記録の確認</p></div>
+        <div id="health-summary" class="health-summary"></div>
+        <div id="health-table" class="surface"></div>
+      </section>
+      <footer class="footer">山本マイカー 分析アーカイブ　|　未取得・不明（—）と実測ゼロ（0）は区別しています。</footer>
+    </div>
+  </main>
+
+  <script>
+    'use strict';
+    const $ = id => document.getElementById(id);
+    const list = value => Array.isArray(value) ? value.filter(row => row && typeof row === 'object') : [];
+    const numeric = value => typeof value === 'number' && Number.isFinite(value);
+    const numberFormat = new Intl.NumberFormat('ja-JP', { maximumFractionDigits: 4 });
+    const fmt = value => !numeric(value) ? '—' : value !== 0 && Math.abs(value) < .0001 ? value.toPrecision(3) : numberFormat.format(value);
+    const text = value => typeof value === 'string' && value.trim() ? value : '—';
+    const dateFormat = new Intl.DateTimeFormat('ja-JP', { timeZone: 'Asia/Tokyo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
+    const todayFormat = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tokyo', year: 'numeric', month: '2-digit', day: '2-digit' });
+    const DAY = 86400000;
+    let requestedDays = 28;
+    let requestId = 0;
+    let displayedDays = null;
+
+    function element(tag, className, content) {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (content !== undefined) node.textContent = content;
+      return node;
+    }
+
+    function empty(message) { return element('div', 'empty', message); }
+    function badge(label, kind) { return element('span', 'badge' + (kind ? ' ' + kind : ''), label); }
+    function signed(value) { return (value > 0 ? '+' : '') + fmt(value); }
+    function dateKey(value) {
+      if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+      const t = Date.parse(value + 'T00:00:00Z');
+      return Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === value ? t : null;
+    }
+    function dateSpan(start, end) { return text(start) + ' ～ ' + text(end); }
+    function generatedAt(value) {
+      const date = typeof value === 'string' && value ? new Date(value) : null;
+      return date && Number.isFinite(date.getTime()) ? dateFormat.format(date) + ' JST' : text(value);
+    }
+    function today() {
+      const parts = todayFormat.formatToParts(new Date());
+      return ['year', 'month', 'day'].map(type => parts.find(part => part.type === type).value).join('-');
+    }
+
+    function difference(current, previous, unit) {
+      if (!numeric(current) || !numeric(previous)) return element('span', 'delta', '比較不可');
+      const diff = current - previous;
+      if (!Number.isFinite(diff)) return element('span', 'delta', '比較不可');
+      const kind = diff > 0 ? ' up' : diff < 0 ? ' down' : '';
+      let label;
+      if (unit === '%' || unit === '％') label = signed(diff) + ' pt';
+      else if (previous > 0 && Number.isFinite(diff / previous * 100)) label = signed(diff / previous * 100) + '%';
+      else if (previous === 0 && current === 0) label = '増減なし';
+      else if (previous === 0) label = signed(diff) + (unit || '') + '（前期0）';
+      else label = signed(diff) + (unit || '');
+      return element('span', 'delta' + kind, label);
+    }
+
+    function renderKpis(rows) {
+      $('kpis').replaceChildren();
+      if (!rows.length) { $('kpis').append(empty('主要指標のデータがありません。')); return; }
+      for (const row of rows) {
+        const card = element('article', 'surface kpi');
+        const value = element('div', 'value');
+        const partial = !numeric(row.value) && numeric(row.observed);
+        const shown = partial ? row.observed : row.value;
+        value.append(element('strong', numeric(shown) ? '' : 'missing', fmt(shown)));
+        if (numeric(shown) && row.unit) value.append(element('span', 'unit', row.unit + (partial ? '（取得分）' : '')));
+        const comp = element('div', 'comparison');
+        comp.append(difference(row.value, row.previous, row.unit), element('span', 'muted', '前期 ' + fmt(row.previous) + (numeric(row.previous) && row.unit ? row.unit : '')));
+        card.append(element('h3', '', text(row.label)), value, comp);
+        if (row.note) card.append(element('p', 'subtle', row.note));
+        $('kpis').append(card);
+      }
+    }
+
+    const findingKinds = { attention: ['要確認', 0], positive: ['好材料', 1], info: ['参考', 2] };
+    function renderFindings(rows) {
+      const container = $('finding-list');
+      container.replaceChildren();
+      const priority = row => Object.prototype.hasOwnProperty.call(findingKinds, row.severity) ? findingKinds[row.severity][1] : 2;
+      const count = rows.filter(row => row.severity === 'attention').length;
+      $('findings-summary').textContent = rows.length ? '要確認 ' + count + '件 / 全 ' + rows.length + '件' : '判定なし';
+      if (!rows.length) { container.append(empty('所見はまだありません。')); return; }
+      for (const row of rows.slice().sort((a, b) => priority(a) - priority(b))) {
+        const kind = Object.prototype.hasOwnProperty.call(findingKinds, row.severity) ? row.severity : 'info';
+        const item = element('article', 'finding');
+        const copy = element('div');
+        copy.append(element('h3', '', text(row.title)), element('p', '', text(row.detail)));
+        item.append(badge(findingKinds[kind][0], kind), copy);
+        container.append(item);
+      }
+    }
+
+    const metrics = [
+      { key: 'sessions', label: 'セッション', unit: '回', color: '#16675f' },
+      { key: 'searchImpressions', label: 'Web検索 表示回数', unit: '回', color: '#315c92' },
+      { key: 'searchClicks', label: 'Web検索 クリック数', unit: '回', color: '#315c92' },
+      { key: 'googleAiImpressions', label: 'Google AI 表示回数', unit: '回', color: '#8a520e' },
+      { key: 'googleAiClicks', label: 'Google AI クリック数', unit: '回', color: '#8a520e' }
+    ];
+
+    function dailyRows(rows, range) {
+      const byDate = new Map();
+      for (const row of rows) if (dateKey(row.date) !== null) byDate.set(row.date, row);
+      const start = dateKey(range.start), end = dateKey(range.end);
+      // Insert missing dates so the chart cannot connect across unobserved days.
+      if (start !== null && end !== null && end >= start && end - start <= 90 * DAY) {
+        const result = [];
+        for (let t = start; t <= end; t += DAY) {
+          const date = new Date(t).toISOString().slice(0, 10);
+          result.push(byDate.get(date) || { date });
+        }
+        return result;
+      }
+      return Array.from(byDate.values()).sort((a, b) => a.date.localeCompare(b.date));
+    }
+
+    function svgNode(name, attrs, content) {
+      const node = document.createElementNS('http://www.w3.org/2000/svg', name);
+      for (const key of Object.keys(attrs || {})) node.setAttribute(key, attrs[key]);
+      if (content !== undefined) node.textContent = content;
+      return node;
+    }
+
+    function axisStep(max) {
+      if (max <= 4) return 1;
+      const raw = max / 4;
+      const power = Math.pow(10, Math.floor(Math.log10(raw)));
+      const step = [1, 2, 2.5, 5, 10].find(n => n * power >= raw) * power;
+      return Math.max(1, step);
+    }
+
+    function chart(rows, metric) {
+      const box = element('article', 'surface chart');
+      const head = element('div', 'chart-head');
+      const valid = value => numeric(value) && value >= 0;
+      const known = rows.filter(row => valid(row[metric.key]));
+      head.append(element('h3', '', metric.label), element('span', 'muted', '取得日数 ' + known.length + ' / ' + rows.length + '日'));
+      box.append(head);
+      if (!known.length) { box.append(empty('期間内の実測データなし')); return box; }
+      const max = Math.max(...known.map(row => row[metric.key]));
+      const step = axisStep(max);
+      const top = Math.max(step, Math.ceil(max / step) * step);
+      const width = 360, height = 160, left = 52, right = 12, upper = 8, bottom = 27;
+      const plotWidth = width - left - right, plotHeight = height - upper - bottom;
+      const x = index => left + (rows.length === 1 ? plotWidth / 2 : index / (rows.length - 1) * plotWidth);
+      const y = value => upper + plotHeight * (1 - value / top);
+      const svg = svgNode('svg', { viewBox: '0 0 ' + width + ' ' + height, role: 'img', 'aria-label': metric.label + 'の日別推移（' + metric.unit + '）' });
+      for (let tick = 0; tick <= Math.round(top / step); tick++) {
+        const value = tick * step, cy = y(value);
+        svg.append(svgNode('line', { x1: left, x2: width - right, y1: cy, y2: cy, class: 'grid' }), svgNode('text', { x: left - 7, y: cy + 3.5, 'text-anchor': 'end' }, fmt(value)));
+      }
+      const ticks = rows.length <= 3 ? rows.map((_, i) => i) : [...new Set([0, Math.round((rows.length - 1) / 2), rows.length - 1])];
+      for (const index of ticks) {
+        const anchor = rows.length === 1 ? 'middle' : index === 0 ? 'start' : index === rows.length - 1 ? 'end' : 'middle';
+        svg.append(svgNode('text', { x: x(index), y: height - 8, 'text-anchor': anchor }, rows[index].date.slice(5).replace('-', '/')));
+      }
+      let path = '', continuing = false;
+      for (let index = 0; index < rows.length; index++) {
+        const value = rows[index][metric.key];
+        if (!valid(value)) { continuing = false; continue; }
+        path += (continuing ? ' L ' : ' M ') + x(index) + ' ' + y(value);
+        continuing = true;
+      }
+      svg.append(svgNode('path', { d: path, fill: 'none', stroke: metric.color, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
+      rows.forEach((row, index) => {
+        const value = row[metric.key];
+        if (!valid(value)) return;
+        const dot = svgNode('circle', { cx: x(index), cy: y(value), r: rows.length > 30 ? 1.7 : 3, fill: metric.color, stroke: 'white', 'stroke-width': .7 });
+        dot.append(svgNode('title', {}, row.date + '：' + fmt(value) + metric.unit));
+        svg.append(dot);
+      });
+      box.append(svg);
+      return box;
+    }
+
+    // All payload strings are inserted as text, never as HTML or navigation URLs.
+    function renderTable(id, columns, rows, emptyText, label) {
+      const target = $(id);
+      target.replaceChildren();
+      if (!rows.length) { target.append(empty(emptyText)); return; }
+      const wrapper = element('div', 'table-scroll');
+      wrapper.tabIndex = 0;
+      wrapper.setAttribute('role', 'region');
+      wrapper.setAttribute('aria-label', label);
+      const table = element('table');
+      table.setAttribute('aria-label', label);
+      const thead = element('thead'), header = element('tr');
+      columns.forEach(col => {
+        const th = element('th', col.className, col.label); th.scope = 'col'; header.append(th);
+      });
+      thead.append(header); table.append(thead);
+      const body = element('tbody');
+      for (const row of rows) {
+        const tr = element('tr');
+        columns.forEach((col, i) => {
+          const cell = element(i === 0 ? 'th' : 'td', col.className);
+          if (i === 0) cell.scope = 'row';
+          const value = col.format ? col.format(row) : text(row[col.key]);
+          if (value instanceof Node) cell.append(value); else cell.textContent = value;
+          tr.append(cell);
+        });
+        body.append(tr);
+      }
+      table.append(body); wrapper.append(table); target.append(wrapper);
+    }
+    const col = (label, key, className) => ({ label, key, className });
+    const numCol = (label, key) => ({ label, className: 'num', format: row => fmt(row[key]) });
+    const deltaCol = (current, previous) => ({ label: '前期比', className: 'num', format: row => difference(row[current], row[previous], '回') });
+
+    function renderTrends(rows) {
+      $('web-charts').replaceChildren(...metrics.slice(0, 3).map(metric => chart(rows, metric)));
+      $('ai-charts').replaceChildren(...metrics.slice(3).map(metric => chart(rows, metric)));
+      renderTable('daily-table', [col('日付', 'date', 'date'), ...metrics.map(metric => numCol(metric.label, metric.key))], rows, '日別データがありません。', '日別データ');
+    }
+
+    function renderAiSources(rows) {
+      renderTable('ai-sources', [col('参照元', 'source', 'path'), numCol('セッション', 'sessions'), numCol('前期セッション', 'previousSessions'), deltaCol('sessions', 'previousSessions'), numCol('閲覧数', 'views'), numCol('行動数', 'actions')], rows, 'AI 参照元の流入データがありません。未取得か流入なしの判別は、取得状況をご確認ください。', 'AI 参照元別流入');
+    }
+
+    function renderBing(rows) {
+      const sorted = rows.slice().sort((a, b) => String(b.end || '').localeCompare(String(a.end || '')) || String(b.start || '').localeCompare(String(a.start || '')));
+      const ranges = sorted.map(row => [dateKey(row.start), dateKey(row.end)]);
+      const valid = range => range[0] !== null && range[1] !== null && range[0] <= range[1];
+      const withOverlap = sorted.map((row, i) => ({ ...row, overlaps: valid(ranges[i]) && ranges.some((range, j) => i !== j && valid(range) && range[0] <= ranges[i][1] && ranges[i][0] <= range[1]) }));
+      renderTable('bing-table', [col('開始日', 'start', 'date'), col('終了日', 'end', 'date'), numCol('引用数', 'citations'), numCol('1日平均引用ページ数', 'avgDailyCitedPages'), { label: '期間の重複', format: row => row.overlaps ? badge('重複あり', 'attention') : '—' }, col('メモ', 'note', 'wide-cell')], withOverlap, '手動取り込みの記録はまだありません。Bing AI Performance の実績は未取得です。', 'Bing AI Performance スナップショット');
+    }
+
+    const yesNo = value => value === true ? 'あり' : value === false ? 'なし' : '未確認';
+    function sampleStat(label, count, denominator) {
+      const stat = element('div', 'sample-stat');
+      const value = element('div', 'value');
+      value.append(element('strong', !numeric(count) ? 'missing' : '', fmt(count)), element('span', 'unit', denominator === undefined ? '件' : '/ ' + fmt(denominator) + ' 確認件'));
+      stat.append(element('div', 'muted', label), value);
+      return stat;
+    }
+    function renderObservations(rows) {
+      const known = key => rows.filter(row => typeof row[key] === 'boolean').length;
+      const yes = key => rows.filter(row => row[key] === true).length;
+      const rec = known('recommended'), cite = known('cited');
+      $('sample-summary').replaceChildren(sampleStat('取得した観測記録', rows.length), sampleStat('推薦あり', rec ? yes('recommended') : null, rec), sampleStat('引用あり', cite ? yes('cited') : null, cite));
+      const sorted = rows.slice().sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+      renderTable('observation-table', [col('観測日', 'date', 'date'), col('サービス', 'platform'), col('プロンプト', 'prompt', 'wide-cell'), { label: '推薦', format: row => yesNo(row.recommended) }, { label: '引用', format: row => yesNo(row.cited) }, col('引用URL', 'url', 'wide-cell'), col('メモ', 'note', 'wide-cell')], sorted, '手動の観測記録はまだありません。', '定点観測記録');
+    }
+
+    const healthKinds = { ok: '取得済み', partial: '部分取得', unavailable: '未取得', manual: '手動' };
+    function renderHealth(rows) {
+      $('health-summary').replaceChildren();
+      for (const kind of Object.keys(healthKinds)) {
+        if (rows.length) $('health-summary').append(badge(healthKinds[kind] + ' ' + rows.filter(row => row.status === kind).length + '件', kind));
+      }
+      renderTable('health-table', [col('データソース', 'name', 'path'), { label: '状態', format: row => Object.prototype.hasOwnProperty.call(healthKinds, row.status) ? badge(healthKinds[row.status], row.status) : badge('不明') }, col('取得範囲・制約', 'note', 'wide-cell')], rows, '取得状況の情報がありません。', 'データ取得状況');
+    }
+
+    function render(data) {
+      const range = data.range || {};
+      $('range-title').textContent = '表示期間：' + dateSpan(range.start, range.end) + (numeric(range.days) ? '（' + range.days + '日間）' : '');
+      $('previous-range').textContent = '前期間：' + dateSpan(range.previousStart, range.previousEnd);
+      $('generated').textContent = '生成日時：' + generatedAt(data.generatedAt);
+      renderKpis(list(data.kpis));
+      renderFindings(list(data.findings));
+      renderTrends(dailyRows(list(data.series), range));
+      renderAiSources(list(data.aiSources));
+      renderBing(list(data.bingSnapshots));
+      renderObservations(list(data.observations));
+      renderTable('action-table', [col('行動', 'label', 'path'), numCol('回数', 'count'), numCol('前期', 'previous'), deltaCol('count', 'previous'), col('補足', 'note', 'wide-cell')], list(data.actionGroups), '行動データがありません。', 'ユーザーの行動');
+      renderTable('clarity-table', [col('チャネル', 'channel'), numCol('セッション', 'sessions'), numCol('ボット分類セッション', 'botSessions'), { label: '取得時刻', format: row => generatedAt(row.end) }], list(data.clarity), '保存済みスナップショットは未確認です。', 'Clarityの最新記録');
+      renderTable('crawler-table', [col('エージェント', 'agent'), col('目的', 'purpose'), numCol('今期の観測', 'observations'), numCol('前期の観測', 'previous')], list(data.crawlers), '対象期間のクローラー記録は未確認です。', 'クローラー記録');
+      renderTable('page-table', [col('ページ', 'path', 'path'), numCol('閲覧数', 'views'), numCol('Web検索 表示', 'searchImpressions'), numCol('Google AI 表示', 'aiImpressions'), numCol('Web検索 クリック', 'clicks')], list(data.pages), 'ページ別のデータがありません。', 'ページ別実績');
+      renderHealth(list(data.sourceStatus));
+    }
+
+    function hasBridge() { return typeof google !== 'undefined' && google.script && google.script.run; }
+    function notice(kind, message) {
+      $('load-notice').dataset.kind = kind;
+      $('load-message').textContent = message;
+      $('load-notice').hidden = !message;
+      $('retry').hidden = kind !== 'error';
+      $('report').setAttribute('aria-busy', String(kind === 'loading'));
+    }
+    function load(days) {
+      requestedDays = days;
+      const id = ++requestId;
+      document.querySelectorAll('[data-days]').forEach(button => button.setAttribute('aria-pressed', String(Number(button.dataset.days) === days)));
+      const previous = displayedDays === null ? '' : ' 現在は前回取得した' + displayedDays + '日間の結果を表示しています。';
+      notice('loading', days + '日間のレポートを取得中…' + previous);
+      const fail = () => {
+        if (id !== requestId) return;
+        notice('error', days + '日間のレポートを取得できませんでした。' + previous + ' 時間をおいて再試行してください。');
+      };
+      if (!hasBridge()) {
+        notice('error', 'Apps Script の接続がありません。レポートはオーナー用 Web アプリから開いてください。');
+        return;
+      }
+      try {
+        google.script.run.withSuccessHandler(data => {
+          if (id !== requestId) return;
+          if (!data || typeof data !== 'object' || !data.range) { fail(); return; }
+          try { render(data); } catch (_) { $('report').hidden = true; displayedDays = null; notice('error', 'レポートを表示できませんでした。再試行してください。'); return; }
+          displayedDays = numeric(data.range.days) ? data.range.days : days;
+          $('report').hidden = false;
+          notice('', '');
+        }).withFailureHandler(fail).getDashboardData(days);
+      } catch (_) { fail(); }
+    }
+
+    function formStatus(id, message, kind) {
+      const node = $(id);
+      node.dataset.kind = kind || '';
+      node.textContent = message;
+    }
+    function checked(value) { return value === 'true' ? true : value === 'false' ? false : null; }
+    function validUrl(value) {
+      if (!value) return true;
+      try { return ['http:', 'https:'].includes(new URL(value).protocol); } catch (_) { return false; }
+    }
+
+    function save(form, fields, statusId, method, payload, after) {
+      if (fields.disabled) return;
+      if (!hasBridge()) { formStatus(statusId, 'Apps Script に接続されていません。', 'error'); return; }
+      fields.disabled = true;
+      formStatus(statusId, '保存中…');
+      const fail = () => {
+        fields.disabled = false;
+        formStatus(statusId, '保存結果を確認できませんでした。重複を避けるため、記録を更新・確認してから再試行してください。', 'error');
+      };
+      try {
+        const runner = google.script.run.withSuccessHandler(result => {
+          if (!result || result.ok !== true) { fail(); return; }
+          fields.disabled = false;
+          form.reset();
+          if (after) after();
+          formStatus(statusId, '保存しました。集計対象外の期間の記録は表示されない場合があります。');
+          load(requestedDays);
+        }).withFailureHandler(fail);
+        runner[method](payload);
+      } catch (_) { fail(); }
+    }
+
+    $('observation-form').addEventListener('submit', event => {
+      event.preventDefault();
+      const form = event.currentTarget, fields = $('observation-fields');
+      if (fields.disabled) return;
+      const data = new FormData(form);
+      const input = { date: data.get('date'), platform: data.get('platform').trim(), prompt: data.get('prompt').trim(), recommended: checked(data.get('recommended')), cited: checked(data.get('cited')), url: data.get('url').trim(), note: data.get('note').trim() };
+      if (dateKey(input.date) === null || input.date > today() || !input.platform || !input.prompt || !validUrl(input.url)) {
+        formStatus('observation-form-status', '観測日・サービス・プロンプトを確認してください。URL は http または https で入力してください。', 'error'); return;
+      }
+      save(form, fields, 'observation-form-status', 'saveAiObservation', input, () => {
+        $('obs-date').value = today();
+        $('obs-platform').value = input.platform;
+        $('obs-prompt').value = input.prompt;
+      });
+    });
+
+    $('bing-form').addEventListener('submit', event => {
+      event.preventDefault();
+      const form = event.currentTarget, fields = $('bing-fields');
+      if (fields.disabled) return;
+      const data = new FormData(form), start = data.get('start'), end = data.get('end');
+      const citationsText = data.get('citations'), averageText = data.get('avgDailyCitedPages');
+      const citations = Number(citationsText), average = averageText === '' ? null : Number(averageText);
+      if (dateKey(start) === null || dateKey(end) === null || start > end || end > today() || citationsText === '' || !Number.isSafeInteger(citations) || citations < 0 || (average !== null && (!numeric(average) || average < 0))) {
+        formStatus('bing-form-status', '集計期間と数値を確認してください。引用数は0以上の整数です。', 'error'); return;
+      }
+      const input = { start, end, citations, note: data.get('note').trim() };
+      if (average !== null) input.avgDailyCitedPages = average;
+      save(form, fields, 'bing-form-status', 'saveBingAiSnapshot', input);
+    });
+
+    $('obs-date').value = today();
+    ['obs-date', 'bing-start', 'bing-end'].forEach(id => { $(id).max = today(); });
+    document.querySelectorAll('[data-days]').forEach(button => button.addEventListener('click', () => load(Number(button.dataset.days))));
+    $('refresh').addEventListener('click', () => load(requestedDays));
+    $('retry').addEventListener('click', () => load(requestedDays));
+    load(requestedDays);
+  </script>
+</body>
+</html>
