@@ -107,6 +107,12 @@ Publish `Code.gs` and `appsscript.json` only into the dedicated private Apps Scr
 
 The dashboard is deployed to the existing private Apps Script project, not to the public Netlify website. Keep local credentials, live reports, customer data, and the private deployment receipt outside the site's publish root.
 
+### Non-interactive Apps Script release
+
+Prefer Google's `clasp` CLI over controlling the owner's browser. Use the verified shared installation (see the local environment inventory) and the company owner's explicit OAuth authorization. On initial setup the owner must enable the Apps Script API at `https://script.google.com/home/usersettings` and authorize the application. For release management the necessary scopes are `script.projects`, `script.deployments`, and `userinfo.email` to verify the account; do not grant Drive-wide, email, Cloud management, or additional execution scopes merely to deploy code. Keep the authentication file outside the repository and use an explicit `--auth` file and named user on every invocation.
+
+Use a private temporary project directory, not the website publish root. Before writing, pull the exact script, verify the expected files and manifest (including `webapp.access: MYSELF` and `webapp.executeAs: USER_DEPLOYING`), and save the previous version/backup. Assemble the tested local source into the same four files, keeping the remote manifest intact. A `clasp push` replaces the project contents, so do not proceed if unknown files or concurrent changes are present. Then create a new version and update the existing deployment ID; do not create a publicly accessible deployment or alter scopes. Verify the deployment list and confirm that the original dashboard URL remains private. Initial archival data or personal credentials must never be included in a Git commit. The script execution API is a separate feature requiring additional authorization and project configuration; do not enable it just to update a web app.
+
 Official references checked 2026-11-09:
 
 - https://developers.google.com/apps-script/guides/triggers/installable
