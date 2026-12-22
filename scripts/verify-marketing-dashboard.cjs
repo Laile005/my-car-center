@@ -20,10 +20,12 @@ const fixture = days => ({ generatedAt: '2026-12-22T00:00:00Z',
   clarity:[{channel:'Organic Search',sessions:7,botSessions:1,end:'2026-12-22T00:00:00Z'}],
   crawlers:[{agent:'oai-searchbot',purpose:'search',observations:5,previous:2}]
 });
+const fixtureBundle = () => ({ shared: {}, periods: { 7: fixture(7), 28: fixture(28), 90: fixture(90) } });
 const fixtureScript = `<script>
 const fixture = ${fixture.toString()};
+const fixtureBundle = ${fixtureBundle.toString()};
 window.dashboardRequestCount=0;
-window.google = {script:{run:{withSuccessHandler(fn){this.ok=fn;return this},withFailureHandler(fn){return this},getDashboardData(days){window.dashboardRequestCount++;this.ok(fixture(days))},saveAiObservation(){this.ok({ok:true})},saveBingAiSnapshot(){this.ok({ok:true})}}}};
+window.google = {script:{run:{withSuccessHandler(fn){this.ok=fn;return this},withFailureHandler(fn){return this},getDashboardBundle(){window.dashboardRequestCount++;this.ok(fixtureBundle())},saveAiObservation(){this.ok({ok:true})},saveBingAiSnapshot(){this.ok({ok:true})}}}};
 </script>`;
 
 (async () => {
@@ -33,7 +35,7 @@ window.google = {script:{run:{withSuccessHandler(fn){this.ok=fn;return this},wit
       const page = await browser.newPage({ viewport: { width, height: 920 } });
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));
-      const testHtml = html.replace('<?!= initialData ?>', JSON.stringify(fixture(28))).replace('<script>', fixtureScript + '<script>');
+      const testHtml = html.replace('<?!= initialData ?>', JSON.stringify(fixtureBundle())).replace('<script>', fixtureScript + '<script>');
       await page.setContent(testHtml);
       await page.locator('#report').waitFor({ state: 'visible' });
       assert.equal(await page.evaluate(() => window.dashboardRequestCount), 0, 'First render must not require a secondary Apps Script request');
@@ -46,9 +48,9 @@ window.google = {script:{run:{withSuccessHandler(fn){this.ok=fn;return this},wit
       await page.locator('[data-days="90"]').click();
       assert.match(await page.locator('#range-title').innerText(), /90日間/);
       await page.locator('[data-days="7"]').click();
-      assert.equal(await page.evaluate(() => window.dashboardRequestCount), 2, 'Previously opened periods render without a server request');
+      assert.equal(await page.evaluate(() => window.dashboardRequestCount), 0, 'All periods render without another server request');
       await page.locator('#refresh').click();
-      assert.equal(await page.evaluate(() => window.dashboardRequestCount), 3, 'Explicit refresh bypasses the page cache');
+      assert.equal(await page.evaluate(() => window.dashboardRequestCount), 1, 'Explicit refresh bypasses the page cache');
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1), false, `overflow at ${width}px`);
       assert.deepEqual(errors, [], `page errors at ${width}px`);
       await page.close();

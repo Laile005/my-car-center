@@ -601,6 +601,13 @@
       notice('', '');
       return true;
     }
+    function acceptBundle(bundle) {
+      if (!bundle || !bundle.shared || !bundle.periods) return false;
+      const periods = [7, 28, 90];
+      if (!periods.every(days => bundle.periods[days] && bundle.periods[days].range && bundle.periods[days].range.days === days)) return false;
+      for (const days of periods) displayedCache.set(days, { ...bundle.shared, ...bundle.periods[days] });
+      return true;
+    }
     function load(days, refresh = false) {
       requestedDays = days;
       const id = ++requestId;
@@ -617,10 +624,10 @@
         return;
       }
       try {
-        google.script.run.withSuccessHandler(data => {
+        google.script.run.withSuccessHandler(bundle => {
           if (id !== requestId) return;
-          if (!acceptData(data, days)) fail();
-        }).withFailureHandler(fail).getDashboardData(days);
+          if (!acceptBundle(bundle) || !acceptData(displayedCache.get(days), days)) fail();
+        }).withFailureHandler(fail).getDashboardBundle();
       } catch (_) { fail(); }
     }
 
@@ -696,7 +703,7 @@
     $('retry').addEventListener('click', () => load(requestedDays, true));
     let initial = null;
     try { initial = JSON.parse($('initial-data').textContent); } catch (_) { /* Live fallback. */ }
-    if (!acceptData(initial, requestedDays)) load(requestedDays);
+    if (!acceptBundle(initial) || !acceptData(displayedCache.get(requestedDays), requestedDays)) load(requestedDays);
   </script>
 </body>
 </html>

@@ -3,7 +3,7 @@ var DASHBOARD_OBSERVATIONS_ = 'ai_observations.json';
 var DASHBOARD_BING_ = 'bing_ai_snapshots.csv';
 var DASHBOARD_BING_HEADERS_ = ['start', 'end', 'citations', 'avgDailyCitedPages', 'note'];
 var DASHBOARD_PERIODS_ = [7, 28, 90];
-var DASHBOARD_SNAPSHOT_KEY_ = 'DASHBOARD_SNAPSHOT_MANIFEST_V1';
+var DASHBOARD_SNAPSHOT_KEY_ = 'DASHBOARD_SNAPSHOT_MANIFEST_V2';
 var DASHBOARD_SAMPLE_LIMIT_ = 1000;
 var DASHBOARD_HIGH_INTENT_ = ['phone_dial', 'directions_click', 'goo_net_click', 'used_car_consultation_click', 'new_car_consultation_click', 'indeed_apply_click', 'recruit_form_submit_success'];
 var DASHBOARD_ACTION_START_ = { directions_click: '2026-11-09', used_car_consultation_click: '2026-10-04', new_car_consultation_click: '2026-10-04' };
@@ -21,7 +21,7 @@ var DASHBOARD_GROUPS_ = [
 function doGet() {
   // The existing project has other privileged public functions; MYSELF is mandatory.
   var template = HtmlService.createTemplateFromFile('Dashboard');
-  template.initialData = dashboardInlineJson_(dashboardReadSnapshot_(28));
+  template.initialData = dashboardInlineJson_(dashboardReadBundle_());
   return template.evaluate().setTitle('山本マイカー | 集客ダッシュボード');
 }
 
@@ -35,39 +35,68 @@ function getDashboardData(days, periodEnd) {
   return dashboardBuildData_(days, periodEnd, dashboardLoadInputs_());
 }
 
+function getDashboardBundle() {
+  return dashboardReadBundle_() || dashboardPackBundle_(dashboardLoadInputs_());
+}
+
 function dashboardInlineJson_(data) {
   return JSON.stringify(data || null).replace(/[<>&\u2028\u2029]/g, function(ch) {
     return '\\u' + ('0000' + ch.charCodeAt(0).toString(16)).slice(-4);
   });
 }
 
-function dashboardCacheKey_(generation, days) { return 'dashboard-v1:' + generation + ':' + days; }
+function dashboardCacheKey_(generation) { return 'dashboard-v2:' + generation; }
 
 function dashboardCachePut_(key, content) {
   try { CacheService.getScriptCache().put(key, content, 21600); }
   catch (error) { /* The persistent snapshot remains available on a cache miss or size limit. */ }
 }
 
-function dashboardReadSnapshot_(days) {
+function dashboardReadBundle_() {
   try {
     var manifest = JSON.parse(PropertiesService.getScriptProperties().getProperty(DASHBOARD_SNAPSHOT_KEY_) || 'null');
-    if (!manifest || !manifest.generation || !manifest.files || !manifest.files[days]) return null;
-    var cacheKey = dashboardCacheKey_(manifest.generation, days);
+    if (!manifest || !manifest.generation || !manifest.file) return null;
+    var cacheKey = dashboardCacheKey_(manifest.generation);
     var content = null;
     try { content = CacheService.getScriptCache().get(cacheKey); } catch (error) { /* Use Drive. */ }
     if (!content) {
-      content = archiveDriveFile_({ id: manifest.files[days] }).getBlob().getDataAsString('UTF-8');
+      content = archiveDriveFile_({ id: manifest.file }).getBlob().getDataAsString('UTF-8');
       dashboardCachePut_(cacheKey, content);
     }
     var snapshot = JSON.parse(content);
-    var data = snapshot.data;
-    if (snapshot.generation !== manifest.generation || !data || !data.range || data.range.days !== days || !isFinite(Date.parse(data.generatedAt))) return null;
-    if (Date.now() - Date.parse(data.generatedAt) > 36 * 3600000) {
-      data.findings.unshift({ title: 'レポート更新の遅延', detail: '前回生成済みのレポートを表示しています。最新データの取得状況は未確認です。', severity: 'attention' });
-      data.sourceStatus.forEach(function(source) { if (source.status === 'ok') source.status = 'partial'; });
-    }
-    return data;
+    var bundle = snapshot.bundle;
+    if (snapshot.generation !== manifest.generation || !bundle || !bundle.shared || !bundle.periods || !DASHBOARD_PERIODS_.every(function(days) {
+      var data = bundle.periods[days];
+      return data && data.range && data.range.days === days && isFinite(Date.parse(data.generatedAt));
+    })) return null;
+    DASHBOARD_PERIODS_.forEach(function(days) {
+      var data = bundle.periods[days];
+      if (Date.now() - Date.parse(data.generatedAt) > 36 * 3600000) {
+        data.findings.unshift({ title: 'レポート更新の遅延', detail: '前回生成済みのレポートを表示しています。最新データの取得状況は未確認です。', severity: 'attention' });
+        data.sourceStatus.forEach(function(source) { if (source.status === 'ok') source.status = 'partial'; });
+      }
+    });
+    return bundle;
   } catch (error) { return null; }
+}
+
+function dashboardReadSnapshot_(days) {
+  var bundle = dashboardReadBundle_();
+  return bundle ? Object.assign({}, bundle.shared, bundle.periods[days]) : null;
+}
+
+function dashboardPackBundle_(input) {
+  var bundle = { shared: {}, periods: {} };
+  var sharedKeys = ['observations', 'bingSnapshots', 'clarity'];
+  DASHBOARD_PERIODS_.forEach(function(days) {
+    var data = dashboardBuildData_(days, null, input);
+    sharedKeys.forEach(function(key) {
+      if (!Object.prototype.hasOwnProperty.call(bundle.shared, key)) bundle.shared[key] = data[key];
+      delete data[key];
+    });
+    bundle.periods[days] = data;
+  });
+  return bundle;
 }
 
 function dashboardRefreshSnapshots_(root, input) {
@@ -76,13 +105,10 @@ function dashboardRefreshSnapshots_(root, input) {
   var start = Date.now();
   var folder = archiveFolder_(root, 'dashboard-latest');
   var generation = Utilities.getUuid();
-  var manifest = { generation: generation, generatedAt: input.now.toISOString(), files: {} };
-  DASHBOARD_PERIODS_.forEach(function(days) {
-    var content = JSON.stringify({ generation: generation, data: dashboardBuildData_(days, null, input) });
-    var file = archiveReplace_(folder, 'rolling-' + days + '.json', content);
-    manifest.files[days] = file.getId();
-    dashboardCachePut_(dashboardCacheKey_(generation, days), content);
-  });
+  var content = JSON.stringify({ generation: generation, bundle: dashboardPackBundle_(input) });
+  var file = archiveReplace_(folder, 'rolling-bundle.json', content);
+  var manifest = { generation: generation, generatedAt: input.now.toISOString(), file: file.getId() };
+  dashboardCachePut_(dashboardCacheKey_(generation), content);
   PropertiesService.getScriptProperties().setProperty(DASHBOARD_SNAPSHOT_KEY_, JSON.stringify(manifest));
   return { periods: DASHBOARD_PERIODS_.slice(), elapsedMs: Date.now() - start };
 }
