@@ -294,6 +294,35 @@ const kpi = id => data.kpis.find(row => row.id === id);
 assert.equal(kpi('sessions').value, 35);
 assert.equal(kpi('aiSessions').value, 21);
 assert.equal(kpi('aiActions').value, 7);
+assert.equal(data.actionGroups.find(row => row.label === '中古車・相談の流れ').count, null, 'No fabricated pre-launch zero');
+{
+  const split = context.dashboardLoadInputs_();
+  split.today = '2027-01-15';
+  for (let i = -14; i < 15; i++) {
+    const day = context.archiveShift_('2026-12-26', i);
+    split.coverage.byDate[day] = [{ complete: 1 }];
+    split.attributed.byDate[day] = [];
+  }
+  const event = (eventName, eventCount) => ({eventName, eventCount, sessionSourceMedium: 'chatgpt.com / referral', pagePath: '/used-cars/'});
+  split.attributed.byDate['2026-12-23'] = [event('used_car_consultation_click', 2)];
+  split.attributed.byDate['2026-12-27'] = [event('used_car_flow_click', 3), event('used_car_phone_click', 2), event('used_car_phone_dial', 1), event('phone_dial', 1)];
+  const report = date => context.dashboardBuildData_(7, date, split);
+  const byAction = data => Object.fromEntries(data.actionGroups.map(r => [r.label, r]));
+  const transition = report('2026-12-28');
+  const mixed = byAction(transition);
+  assert.equal(mixed['中古車・旧合算（内訳不明）'].count, 2);
+  assert.equal(mixed['中古車・相談の流れ'].count, null);
+  assert.equal(mixed['中古車・相談の流れ'].partialCount, 3);
+  assert.equal(mixed['中古車・電話相談ボタン'].partialCount, 2);
+  assert.equal(mixed['中古車・発信操作'].partialCount, 1);
+  assert.equal(transition.kpis.find(r => r.id === 'aiActions').value, 1, 'Only the site-wide dial counts toward high intent, not flow, button, subset or legacy');
+  const full = byAction(report('2027-01-01'));
+  assert.equal(full['中古車・相談の流れ'].count, 3);
+  assert.equal(full['中古車・発信操作'].count, 1);
+  assert.equal(full['中古車・発信操作'].previous, null);
+  assert.equal(full['中古車・旧合算（内訳不明）'].previous, 2);
+  for (const name of ['used_car_flow_click', 'used_car_phone_click', 'used_car_phone_dial', 'used_car_consultation_click']) assert(context.ACTION_EVENTS.includes(name));
+}
 assert.equal(kpi('searchImpressions').value, 140);
 assert.match(data.analysisBrief, /検索意図/);
 assert.match(data.analysisBrief, /対応・検証履歴/);

@@ -2,7 +2,7 @@
 var ARCHIVE_VERSION = 1;
 var ARCHIVE_ZONE = 'Asia/Tokyo';
 var GOOGLE_READ_SCOPES = 'https://www.googleapis.com/auth/analytics.readonly https://www.googleapis.com/auth/webmasters.readonly';
-var ACTION_EVENTS = ['phone_click', 'phone_prompt_open', 'phone_dial', 'directions_click', 'goo_net_click', 'cta_click', 'article_card_click', 'llm_referral_visit', 'used_car_consultation_click', 'used_car_consultation_view', 'used_car_stock_view', 'new_car_consultation_click', 'new_car_consultation_view', 'new_car_flow_click', 'new_car_guide_click', 'new_car_service_click', 'indeed_apply_click', 'recruit_form_start', 'recruit_form_submit_start', 'recruit_form_submit_success', 'recruit_form_submit_error', 'recruit_form_response_timeout'];
+var ACTION_EVENTS = ['phone_click', 'phone_prompt_open', 'phone_dial', 'directions_click', 'goo_net_click', 'cta_click', 'article_card_click', 'llm_referral_visit', 'used_car_consultation_click', 'used_car_flow_click', 'used_car_phone_click', 'used_car_phone_dial', 'used_car_consultation_view', 'used_car_stock_view', 'new_car_consultation_click', 'new_car_consultation_view', 'new_car_flow_click', 'new_car_guide_click', 'new_car_service_click', 'indeed_apply_click', 'recruit_form_start', 'recruit_form_submit_start', 'recruit_form_submit_success', 'recruit_form_submit_error', 'recruit_form_response_timeout'];
 
 function installArchive() {
   var config = archiveConfig_();
@@ -216,7 +216,7 @@ function archiveGa_(context, start, end) {
     { name: 'pages', dimensions: ['date', 'pagePath'], metrics: ['screenPageViews', 'activeUsers', 'sessions', 'userEngagementDuration'] },
     { name: 'acquisition', dimensions: ['date', 'sessionSourceMedium', 'landingPage'], metrics: ['sessions', 'activeUsers', 'screenPageViews', 'engagedSessions'] },
     { name: 'actions', dimensions: ['date', 'eventName', 'pagePath'], metrics: ['eventCount'], dimensionFilter: { filter: { fieldName: 'eventName', inListFilter: { values: ACTION_EVENTS } } } },
-    { name: 'purchase', dimensions: ['date', 'eventName', 'newVsReturning', 'sessionSourceMedium', 'pagePath'], metrics: ['eventCount', 'totalUsers', 'sessions'], dimensionFilter: { filter: { fieldName: 'eventName', inListFilter: { values: ['goo_net_click', 'used_car_consultation_click', 'used_car_consultation_view', 'new_car_consultation_click', 'new_car_consultation_view'] } } } }
+    { name: 'purchase', dimensions: ['date', 'eventName', 'newVsReturning', 'sessionSourceMedium', 'pagePath'], metrics: ['eventCount', 'totalUsers', 'sessions'], dimensionFilter: { filter: { fieldName: 'eventName', inListFilter: { values: ['goo_net_click', 'used_car_consultation_click', 'used_car_flow_click', 'used_car_phone_click', 'used_car_phone_dial', 'used_car_consultation_view', 'new_car_consultation_click', 'new_car_consultation_view'] } } } }
   ];
   definitions.forEach(function(d) {
     var body = { dateRanges: [{ startDate: start, endDate: end }], dimensions: d.dimensions.map(function(n) { return { name: n }; }), metrics: d.metrics.map(function(n) { return { name: n }; }), limit: 10000, orderBys: d.dimensions.map(function(n) { return { dimension: { dimensionName: n } }; }) };

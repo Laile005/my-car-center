@@ -358,7 +358,7 @@ function initMarketingAnalytics() {
   if (document.getElementById('mcc-analytics')) return;
   const script = document.createElement('script');
   script.id = 'mcc-analytics';
-  script.src = '/analytics.js';
+  script.src = '/analytics.js?v=20261226';
   script.defer = true;
   document.head.appendChild(script);
 }
@@ -466,15 +466,23 @@ function initDesktopPhonePrompt() {
     document.body.classList.remove('no-scroll');
   };
 
+  // The shared desktop dialog may be opened from unrelated phone links on the same page.
+  let usedCarPrompt = false;
+  function recordDial(params, usedCar) {
+    trackMarketingEvent('phone_dial', params);
+    if (usedCar) trackMarketingEvent('used_car_phone_dial', { contact_method: params.contact_method });
+  }
   phoneLinks.forEach((link) => {
     link.dataset.mccPhoneTracked = 'true';
     link.addEventListener('click', (event) => {
       const linkText = link.textContent.trim().replace(/\s+/g, ' ').slice(0, 80);
+      const usedCar = link.dataset.usedCarAction === 'phone';
       if (canCallDirectly()) {
-        trackMarketingEvent('phone_dial', { contact_method: 'direct', link_text: linkText });
+        recordDial({ contact_method: 'direct', link_text: linkText }, usedCar);
         return;
       }
       event.preventDefault();
+      usedCarPrompt = usedCar;
       trackMarketingEvent('phone_prompt_open', { contact_method: 'desktop_prompt', link_text: linkText });
       show();
     });
@@ -484,7 +492,7 @@ function initDesktopPhonePrompt() {
   if (modalPhoneLink) {
     modalPhoneLink.dataset.mccPhoneTracked = 'true';
     modalPhoneLink.addEventListener('click', () => {
-      trackMarketingEvent('phone_dial', { contact_method: 'desktop_prompt' });
+      recordDial({ contact_method: 'desktop_prompt' }, usedCarPrompt);
     });
   }
 

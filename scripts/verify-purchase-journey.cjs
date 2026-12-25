@@ -113,13 +113,31 @@ if (require.main === module) {
         assert(actions[2].top >= actions[1].bottom, `${width}/${count}: urgent link must be below flow link`);
         await assertNoOverflow(page, `stock ${width}/${count}`);
         await page.locator('.stock-consultation [data-used-car-action="flow"]').click();
-        const flowClicks = await page.evaluate(() => window.testEvents.filter(event => event.name === 'used_car_consultation_click' && event.params.consultation_action === 'flow').length);
+        const flowClicks = await page.evaluate(() => window.testEvents.filter(event => event.name === 'used_car_flow_click' && event.params.consultation_action === 'flow').length);
         assert.equal(flowClicks, 1);
+        const usedActions = () => page.evaluate(() => window.testEvents.filter(e => ['used_car_consultation_click','used_car_flow_click','used_car_phone_click','used_car_phone_dial','phone_dial'].includes(e.name)).map(e => e.name).sort());
+        assert.deepEqual(await usedActions(), ['used_car_flow_click']);
+        if (width === 390 && count === 1) {
+          const direct = page.locator('.stock-consultation [data-used-car-action="phone"]');
+          await direct.evaluate(link => link.addEventListener('click', event => event.preventDefault(), { once: true }));
+          await direct.click();
+          assert.deepEqual(await usedActions(), ['phone_dial','used_car_flow_click','used_car_phone_click','used_car_phone_dial']);
+        }
         if (width === 1365 && count === 1) {
           await page.locator('.stock-consultation [data-used-car-action="phone"]').click();
           assert.equal(await page.locator('.phone-modal').evaluate(node => node.classList.contains('show')), true);
-          assert.equal(await page.evaluate(() => window.testEvents.filter(event => event.name === 'used_car_consultation_click' && event.params.consultation_action === 'phone').length), 1);
+          assert.equal(await page.evaluate(() => window.testEvents.filter(event => event.name === 'used_car_phone_click' && event.params.consultation_action === 'phone').length), 1);
           assert.equal(await page.evaluate(() => window.testEvents.filter(event => event.name === 'phone_prompt_open').length), 1);
+          assert.deepEqual(await usedActions(), ['used_car_flow_click','used_car_phone_click']);
+          const modalDial = page.locator('.phone-modal a[href^="tel:"]');
+          await modalDial.evaluate(link => link.addEventListener('click', event => event.preventDefault(), { once: true }));
+          await modalDial.click();
+          assert.deepEqual(await usedActions(), ['phone_dial','used_car_flow_click','used_car_phone_click','used_car_phone_dial']);
+          await page.locator('.phone-modal__close').click();
+          await page.locator('footer a[href^="tel:"]:not([data-used-car-action])').first().click();
+          await modalDial.evaluate(link => link.addEventListener('click', event => event.preventDefault(), { once: true }));
+          await modalDial.click();
+          assert.deepEqual(await usedActions(), ['phone_dial','phone_dial','used_car_flow_click','used_car_phone_click','used_car_phone_dial']);
           await page.locator('.phone-modal__close').click();
         }
         if (count === 1 && width !== 768) await page.locator('#stock').screenshot({ path: path.join(output, `stock-${width}.png`) });
@@ -147,11 +165,11 @@ if (require.main === module) {
         const flow = note.locator('[data-used-car-action="flow"]');
         await flow.evaluate(node => node.addEventListener('click', event => event.preventDefault(), { once: true }));
         await flow.click();
-        assert.equal(await page.evaluate(() => window.testEvents.filter(event => event.name === 'used_car_consultation_click' && event.params.consultation_action === 'flow').length), 1);
+        assert.equal(await page.evaluate(() => window.testEvents.filter(event => event.name === 'used_car_flow_click' && event.params.consultation_action === 'flow').length), 1);
         if (width === 1365) {
           await note.locator('[data-used-car-action="phone"]').click();
           assert.equal(await page.locator('.phone-modal').evaluate(node => node.classList.contains('show')), true);
-          assert.equal(await page.evaluate(() => window.testEvents.filter(event => event.name === 'used_car_consultation_click' && event.params.consultation_action === 'phone').length), 1);
+          assert.equal(await page.evaluate(() => window.testEvents.filter(event => event.name === 'used_car_phone_click' && event.params.consultation_action === 'phone').length), 1);
           await page.locator('.phone-modal__close').click();
         }
         await assertNoOverflow(page, `${slug} ${width}`);

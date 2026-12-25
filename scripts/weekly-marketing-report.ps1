@@ -557,6 +557,7 @@ $gaAiActions = $null
 $crawlerReport = $null
 $crawlerStatus = 'Not configured; this does not mean zero crawler visits.'
 $aiSourcePattern = '^((openai|chatgpt|perplexity|claude|gemini|copilot|poe|deepseek|grok|mistral|you\.com|([a-z0-9-]+\.)*(chatgpt\.com|chat\.openai\.com|perplexity\.ai|claude\.ai|gemini\.google\.com|copilot\.microsoft\.com|poe\.com|deepseek\.com|grok\.com|chat\.mistral\.ai)) / .*|.+ / ai-assistant)$'
+$usedCarSplitEvents = @('used_car_flow_click', 'used_car_phone_click', 'used_car_phone_dial')
 $gaEvents = $null
 $gaInquiryActions = $null
 $gaPurchaseJourneys = $null
@@ -627,6 +628,7 @@ try {
     'new_car_consultation_click', 'new_car_consultation_view', 'new_car_flow_click', 'new_car_guide_click', 'new_car_service_click'
   )
 
+  $trackedEvents += $usedCarSplitEvents
   $gaEvents = Invoke-JsonApi -Uri $gaBase -Method 'Post' -Headers $gaHeaders -Body @{
     dateRanges = @($gaDateRange)
     dimensions = @(@{ name = 'eventName' })
@@ -640,6 +642,7 @@ try {
     'phone_prompt_open', 'phone_dial', 'phone_click', 'directions_click', 'goo_net_click', 'used_car_consultation_click', 'new_car_consultation_click',
     'indeed_apply_click', 'recruit_form_start', 'recruit_form_submit_start', 'recruit_form_submit_success', 'recruit_form_submit_error', 'recruit_form_response_timeout'
   )
+  $inquiryEvents += $usedCarSplitEvents
   $gaInquiryActions = Invoke-JsonApi -Uri $gaBase -Method 'Post' -Headers $gaHeaders -Body @{
     dateRanges = @($gaDateRange)
     dimensions = @(@{ name = 'eventName' }, @{ name = 'pagePathPlusQueryString' })
@@ -681,7 +684,7 @@ try {
       metrics = @(@{ name = 'eventCount' })
       dimensionFilter = @{ andGroup = @{ expressions = @(
         @{ filter = @{ fieldName = 'sessionSourceMedium'; stringFilter = @{ matchType = 'FULL_REGEXP'; value = $aiSourcePattern; caseSensitive = $false } } },
-        @{ filter = @{ fieldName = 'eventName'; inListFilter = @{ values = @('phone_dial', 'directions_click', 'goo_net_click', 'used_car_consultation_click', 'new_car_consultation_click', 'indeed_apply_click', 'recruit_form_submit_success') } } }
+        @{ filter = @{ fieldName = 'eventName'; inListFilter = @{ values = @('phone_dial', 'directions_click', 'goo_net_click', 'new_car_consultation_click', 'indeed_apply_click', 'recruit_form_submit_success') } } }
       ) } }
       orderBys = @(@{ metric = @{ metricName = 'eventCount' }; desc = $true })
       limit = 1000
@@ -698,7 +701,7 @@ try {
       dateRanges = @($gaDateRange)
       dimensions = @(@{ name = 'eventName' }, @{ name = 'newVsReturning' }, @{ name = 'sessionSourceMedium' }, @{ name = 'pagePath' })
       metrics = @(@{ name = 'eventCount' }, @{ name = 'totalUsers' }, @{ name = 'sessions' })
-      dimensionFilter = @{ filter = @{ fieldName = 'eventName'; inListFilter = @{ values = @('goo_net_click', 'used_car_consultation_click', 'used_car_consultation_view', 'new_car_consultation_click', 'new_car_consultation_view', 'new_car_flow_click', 'new_car_guide_click', 'new_car_service_click') } } }
+      dimensionFilter = @{ filter = @{ fieldName = 'eventName'; inListFilter = @{ values = @('goo_net_click', 'used_car_consultation_click', 'used_car_consultation_view', 'new_car_consultation_click', 'new_car_consultation_view', 'new_car_flow_click', 'new_car_guide_click', 'new_car_service_click') + $usedCarSplitEvents } } }
       orderBys = @(@{ metric = @{ metricName = 'eventCount' }; desc = $true })
       limit = 1000
     }
@@ -889,7 +892,7 @@ if ($gaInquiryActions -and $gaInquiryActions.rows) {
 $purchaseJourneyRows = @()
 $newCarJourneyRows = @()
 if ($gaPurchaseJourneys -and $gaPurchaseJourneys.rows) {
-  $purchaseJourneyRows = @($gaPurchaseJourneys.rows | Where-Object { $_.dimensionValues[0].value -in @('goo_net_click', 'used_car_consultation_click', 'used_car_consultation_view') } | ForEach-Object {
+  $purchaseJourneyRows = @($gaPurchaseJourneys.rows | Where-Object { $_.dimensionValues[0].value -in (@('goo_net_click', 'used_car_consultation_click', 'used_car_consultation_view') + $usedCarSplitEvents) } | ForEach-Object {
     ,@($_.dimensionValues[0].value, $_.dimensionValues[1].value, $_.dimensionValues[2].value, $_.dimensionValues[3].value, $_.metricValues[0].value, $_.metricValues[1].value, $_.metricValues[2].value)
   })
   $newCarJourneyRows = @($gaPurchaseJourneys.rows | Where-Object { $_.dimensionValues[0].value -like 'new_car_*' } | ForEach-Object {
@@ -1006,8 +1009,25 @@ Write-Section -Lines $lines -Title 'Tracked events' -Body (Build-MarkdownTable -
 Write-Section -Lines $lines -Title 'Inquiry actions by page' -Body (Build-MarkdownTable -Headers @('Action', 'Page', 'Count') -Rows $inquiryActionRows)
 $lines.Add('directions_click records opening a marked store-map link from the site, not a route request or an actual shop visit. Walk-in visits cannot be attributed to a page from this event alone. Collection begins with the November 9, 2026 release; earlier values are unobserved, not zero.')
 $lines.Add('')
+$usedCarSteps = [ordered]@{
+  used_car_flow_click = '中古車の相談の流れを見る'
+  used_car_phone_click = '中古車の電話相談ボタン（PCの番号表示を含む）'
+  used_car_phone_dial = '中古車相談からの発信操作（全体の内数）'
+  phone_dial = 'サイト全体の発信操作'
+  used_car_consultation_click = '旧計測：案内・電話の合算（内訳不明）'
+}
+$usedCarStepRows = @($usedCarSteps.Keys | ForEach-Object {
+  $key = $_
+  $match = @($eventRows | Where-Object { $_[0] -eq $key })
+  $observed = if ($match.Count) { $match[0][1] } else { '記録なし' }
+  if (-not $gaEvents) { $observed = '未取得' }
+  ,@($usedCarSteps[$key], $key, $observed)
+})
+Write-Section -Lines $lines -Title '中古車の案内と電話操作' -Body (Build-MarkdownTable -Headers @('行動', 'GA4 event', '回数') -Rows $usedCarStepRows)
+$lines.Add('2026-12-26の公開時点から分離。切替前の合算を電話や案内に振り分けない。PCでの番号表示は発信ではなく、発信操作も通話成立・来店・受注を示さない。中古車の発信操作は全体の電話発信に含まれる。各行は足し合わせない。記録なしは計測前・欠測・未発生を含み、0件とは断定しない。')
+$lines.Add('')
 Write-Section -Lines $lines -Title 'Used-car actions: new and returning visits' -Body (Build-MarkdownTable -Headers @('Action', 'Visit type', 'Source / medium', 'Page', 'Events', 'Users', 'Sessions') -Rows $purchaseJourneyRows)
-$lines.Add('GA4 new/returning describes observed visits, not verified people or business/private buyers. A user may appear in multiple rows, so do not sum row users as unique people. Consultation clicks include flow links and phone intent, not completed consultations. View events count each marked section once per page load. New consultation events begin with the October 4, 2026 release; earlier values are unobserved, not zero. Collection failures are listed under Notes.')
+$lines.Add('GA4 new/returning describes observed visits, not verified people or business/private buyers. Do not sum users across rows. Views count each marked section once per page load. Legacy combined clicks are not completed inquiries. AI high-intent totals count phone_dial only for these calls, never the overlapping used-car events. Collection failures are listed under Notes.')
 $lines.Add('')
 Write-Section -Lines $lines -Title 'New-car actions: new and returning visits' -Body (Build-MarkdownTable -Headers @('Action', 'Visit type', 'Source / medium', 'Page', 'Events', 'Users', 'Sessions') -Rows $newCarJourneyRows)
 $lines.Add('new_car_consultation_click is phone-link intent; new_car_flow_click is opening the on-page purchase flow; new_car_guide_click is reading the delivery guide; new_car_service_click is opening the new-car service from an article. These events are separate actions, not a session-level sequential funnel or completed inquiries. Do not add generic CTA/phone events to them as extra people. New-car collection starts with the October 4, 2026 follow-up release; earlier values are unobserved, not zero.')

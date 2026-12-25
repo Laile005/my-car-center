@@ -331,7 +331,7 @@
       <section id="actions" aria-labelledby="actions-title">
         <div class="section-head"><h2 id="actions-title">ユーザーの行動</h2><p>GA4 / 計測イベント</p></div>
         <div id="action-table" class="surface"></div>
-        <p class="chart-note">電話・地図・相談などのクリックや閲覧は行動の指標であり、実来店・成約・売上を示すものではありません。</p>
+        <p class="chart-note">中古車の案内・電話ボタン・発信操作は別々の行動です。中古車の発信操作は全体の電話発信リンクに含まれます。各行を足して問い合わせ数にはできません。実際の通話・来店・成約は未確認です。</p>
       </section>
 
       <section id="auxiliary" aria-labelledby="auxiliary-title">
@@ -835,7 +835,8 @@
       renderShared('bing', [data.bingSnapshots], () => renderBing(list(data.bingSnapshots)));
       renderShared('observations', [data.observations], () => renderObservations(list(data.observations)));
       renderShared('competitive', [data.competitive, data.competitorNames], () => renderCompetitive(data));
-      renderTable('action-table', [col('行動', 'label', 'path'), numCol('回数', 'count'), numCol('前期', 'previous'), deltaCol('count', 'previous'), col('補足', 'note', 'wide-cell')], list(data.actionGroups), '行動データがありません。', 'ユーザーの行動');
+      const actionCol = (label, key, partial) => ({ label, className: 'num', format: row => numeric(row[partial]) ? fmt(row[partial]) + '（分離後）' : fmt(row[key]) });
+      renderTable('action-table', [col('行動', 'label', 'path'), actionCol('回数', 'count', 'partialCount'), actionCol('前期', 'previous', 'partialPrevious'), deltaCol('count', 'previous'), col('補足', 'note', 'wide-cell')], list(data.actionGroups), '行動データがありません。', 'ユーザーの行動');
       renderTable('clarity-table', [col('チャネル', 'channel'), numCol('セッション', 'sessions'), numCol('ボット分類セッション', 'botSessions'), { label: '取得時刻', format: row => generatedAt(row.end) }], list(data.clarity), '保存済みスナップショットは未確認です。', 'Clarityの最新記録');
       renderShared('clarity', [data.clarityDetails, data.clarityDevices, data.clarityNote], () => renderClarity(data));
       renderTable('crawler-table', [col('エージェント', 'agent'), col('目的', 'purpose'), numCol('今期の観測', 'observations'), numCol('前期の観測', 'previous')], list(data.crawlers), '対象期間のクローラー記録は未確認です。', 'クローラー記録');

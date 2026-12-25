@@ -18,7 +18,11 @@ const fixture = days => ({ generatedAt: '2026-12-22T00:00:00Z',
     {date:'2026-12-03',sessions:3,searchImpressions:4,searchClicks:0,googleAiImpressions:null,googleAiClicks:null}],
   findings: [{title:'検証用の所見',detail:'欠測とゼロを区別する',severity:'attention'}],
   aiSources: [{source:'ChatGPT',sessions:5,previousSessions:2,views:9,actions:1}],
-  actionGroups:[{label:'電話発信リンク',count:1,previous:0,note:'通話成立ではない'}],
+  actionGroups:[{label:'電話発信リンク',count:1,previous:0,note:'通話成立ではない'},
+    {label:'中古車・相談の流れ',count:null,previous:null,partialCount:3,partialPrevious:null,note:'分離後のみ'},
+    {label:'中古車・電話相談ボタン',count:2,previous:null,note:'PCでの番号表示を含む'},
+    {label:'中古車・発信操作',count:1,previous:null,note:'全体の内数'},
+    {label:'中古車・旧合算（内訳不明）',count:2,previous:0,note:'旧計測'}],
   pages:[{path:'/used-cars/',views:8,searchImpressions:35,aiImpressions:10,clicks:1}],
   sourceStatus:[{name:'GA4',status:'ok',note:'取得済み'}],
   queries:[{query:`中古車 ${days}日`,impressions:120,clicks:3,previousImpressions:100,previousClicks:0,ctr:.025,position:8.3,intent:'中古車購入'},
@@ -86,6 +90,8 @@ const open = async (page, selector) => page.locator(selector).evaluate(node => {
       await page.locator('#report').waitFor({ state: 'visible' });
       assert.equal(await page.evaluate(() => window.dashboardRequestCount), 0, 'First render must not require a secondary Apps Script request');
       await assertText(page, '#kpis', /42/);
+      await assertText(page, '#action-table', /3（分離後）/);
+      await assertText(page, '#action-table', /旧合算（内訳不明）/);
       await assertText(page, '#kpis', /取得分/);
       assert.deepEqual(await page.locator('#kpis .delta').allTextContents(), ['+20%', '比較不可', '-2.5%', '+2.8%', '-20%', '+20%', '+2.7 pt', '-12 pt']);
       for (const [selector, expected] of [['#crawler-table', /oai-searchbot/], ['#clarity-table', /Organic Search/], ['#intent-table', /中古車購入/], ['#clarity-detail-table', /52\.5%/], ['#competitive-table', /Gemini/], ['#observation-table', /条件固定/], ['#history-table', /中古車ページ見直し/], ['#review-reminders', /期限超過/], ['#reminder-summary', /期限到来 1件 .*7日以内 1件/]]) await assertText(page, selector, expected);

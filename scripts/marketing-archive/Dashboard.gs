@@ -8,13 +8,18 @@ var DASHBOARD_PACKED_PREFIX_ = 'DASHBOARD_PACKED_V3_';
 var DASHBOARD_PACKED_CHUNK_ = 8000;
 var DASHBOARD_PACKED_LIMIT_ = 120000;
 var DASHBOARD_SAMPLE_LIMIT_ = 1000;
-var DASHBOARD_HIGH_INTENT_ = ['phone_dial', 'directions_click', 'goo_net_click', 'used_car_consultation_click', 'new_car_consultation_click', 'indeed_apply_click', 'recruit_form_submit_success'];
+// Compare both periods on the same definition. Used-car calls are already counted by phone_dial.
+var DASHBOARD_HIGH_INTENT_ = ['phone_dial', 'directions_click', 'goo_net_click', 'new_car_consultation_click', 'indeed_apply_click', 'recruit_form_submit_success'];
+var DASHBOARD_USED_CAR_SPLIT_ = '2026-12-26';
 var DASHBOARD_ACTION_START_ = { directions_click: '2026-11-09', used_car_consultation_click: '2026-10-04', new_car_consultation_click: '2026-10-04' };
 var DASHBOARD_GROUPS_ = [
   ['電話発信リンク', ['phone_dial'], '発信リンクのクリック。通話成立ではない。'],
   ['電話番号案内', ['phone_prompt_open'], '番号案内を開いた回数。発信と別。'],
   ['地図リンク', ['directions_click'], '地図へのクリック。実来店ではない。'],
-  ['中古車・相談リンク', ['used_car_consultation_click'], '相談フロー・電話案内へのクリック。'],
+  ['中古車・相談の流れ', ['used_car_flow_click'], 'ページ内の案内や記事からの移動。電話ではありません。', DASHBOARD_USED_CAR_SPLIT_],
+  ['中古車・電話相談ボタン', ['used_car_phone_click'], '電話相談ボタンのクリック。PCでの番号表示を含みます。', DASHBOARD_USED_CAR_SPLIT_],
+  ['中古車・発信操作', ['used_car_phone_dial'], '中古車相談から発信リンクを押した回数。全体の電話発信リンクの内数。通話成立は不明です。', DASHBOARD_USED_CAR_SPLIT_],
+  ['中古車・旧合算（内訳不明）', ['used_car_consultation_click'], '旧計測の案内と電話の合算。過去分は振り分けず、問い合わせには数えません。'],
   ['新車・相談リンク', ['new_car_consultation_click'], '新車相談リンクのクリック。'],
   ['グーネット遷移', ['goo_net_click'], '外部の在庫・販売情報へのクリック。'],
   ['Indeed応募リンク', ['indeed_apply_click'], '外部求人へのクリック。応募完了ではない。'],
@@ -329,7 +334,7 @@ function dashboardBuildData_(days, periodEnd, input) {
     });
   }
   var aiSessions = metric('aiSessions', '識別可能なAI流入', 'セッション', '既知のAI参照元・明示AIメディアのみ。GA4全セッションと照合。', function(day) { return acquisitionDay(day, 'sessions', null); });
-  var aiActions = metric('aiActions', 'AI流入の高意向行動', 'イベント', '電話発信・地図・中古車/新車相談・グーネット・求人リンク・採用フォーム成功。イベント回数であり相談数ではない。', function(day) { return attributedDay(day, null); });
+  var aiActions = metric('aiActions', 'AI流入の高意向行動', 'イベント', '電話発信・地図・新車相談・グーネット・求人リンク・採用フォーム成功。中古車は全体の電話発信に含め、案内・旧合算は除外。相談の成立件数ではありません。', function(day) { return attributedDay(day, null); });
 
   var sources = Object.create(null);
   all.forEach(function(day) {
@@ -361,8 +366,16 @@ function dashboardBuildData_(days, periodEnd, input) {
     return total;
   }
   var actionGroups = DASHBOARD_GROUPS_.map(function(group) {
-    var a = groupCount(current, group[1]), b = groupCount(previous, group[1]);
-    return { label: group[0], count: a.value, previous: b.value, note: group[2] + ' イベント回数（重複可）。計測開始前・旧CSVの欠測・未確認のゼロは不明。' + dashboardCoverageNote_(a.covered, b.covered, days) };
+    var start = group[3];
+    function measured(dates) {
+      var eligible = start ? dates.filter(function(day) { return day >= start; }) : dates;
+      var total = eligible.length ? groupCount(eligible, group[1]) : { value: null, covered: 0 };
+      return { value: eligible.length === dates.length ? total.value : null, covered: total.covered,
+        partial: eligible.length < dates.length ? total.value : null };
+    }
+    var a = measured(current), b = measured(previous);
+    var note = start ? ' ' + start + 'から分離。切替日は途中開始。期間の一部のみの場合は分離後の実測分で、前期比較はしません。' : ' イベント回数（重複可）。計測開始前・旧CSVの欠測・未確認のゼロは不明。';
+    return { label: group[0], count: a.value, previous: b.value, partialCount: a.partial, partialPrevious: b.partial, note: group[2] + note + dashboardCoverageNote_(a.covered, b.covered, days) };
   });
 
   var pathSet = Object.create(null);
@@ -432,8 +445,10 @@ function dashboardAnalysisBrief_(data) {
   (data.kpis || []).forEach(function(row) {
     lines.push(row.label + ': ' + (row.value === null && row.observed !== null ? num(row.observed) + '（取得分）' : num(row.value)) + ' / 前期 ' + num(row.previous));
   });
-  var actions = (data.actionGroups || []).filter(function(row) { return row.count > 0 || row.previous > 0; });
-  lines.push('サイト内行動: ' + (actions.length ? actions.map(function(row) { return row.label + ' ' + num(row.count) + '/' + num(row.previous); }).join('、') : '実測・欠測の区別は詳細参照'));
+  var actions = (data.actionGroups || []).filter(function(row) { return row.count > 0 || row.previous > 0 || row.partialCount > 0 || row.partialPrevious > 0; });
+  function actionValue(value, partial) { return typeof partial === 'number' ? num(partial) + '（分離後のみ）' : num(value); }
+  lines.push('サイト内行動: ' + (actions.length ? actions.map(function(row) { return row.label + ' ' + actionValue(row.count, row.partialCount) + '/' + actionValue(row.previous, row.partialPrevious); }).join('、') : '実測・欠測の区別は詳細参照'));
+  lines.push('中古車の流れ・電話ボタン・発信操作・旧合算は別指標。発信操作は全体の電話発信リンクの内数で、通話成立は不明。');
   lines.push('【検索意図】');
   var intents = ordered(data.intentGroups, 'impressions').slice(0, 5);
   lines.push(intents.length ? intents.map(function(row) { return row.label + ' ' + num(row.impressions) + '表示/' + num(row.clicks) + 'クリック（前期表示' + num(row.previousImpressions) + '）'; }).join('、') : '未取得');

@@ -56,8 +56,10 @@
         sendEvent('directions_click');
       }
       var usedCarAction = link.getAttribute('data-used-car-action');
-      if (usedCarAction === 'phone' || usedCarAction === 'flow') {
-        sendEvent('used_car_consultation_click', { consultation_action: usedCarAction });
+      if (usedCarAction === 'flow' && href.indexOf('tel:') !== 0) {
+        sendEvent('used_car_flow_click', { consultation_action: 'flow' });
+      } else if (usedCarAction === 'phone' && href.indexOf('tel:') === 0) {
+        sendEvent('used_car_phone_click', { consultation_action: 'phone' });
       }
       var newCarAction = link.getAttribute('data-new-car-action');
       var newCarEvents = {
